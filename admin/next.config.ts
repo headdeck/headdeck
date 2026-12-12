@@ -15,7 +15,21 @@ const nextConfig: NextConfig = {
                     {key: 'X-Frame-Options', value: 'DENY'},
                     {key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin'},
                 ],
-            }
+            },
+            {
+                source: "/register/:path*",
+                headers: [
+                    {key: "Referrer-Policy", value: "no-referrer"},
+                    {key: "Cache-Control", value: "no-store"},
+                ],
+            },
+            {
+                source: "/login",
+                headers: [
+                    {key: "Referrer-Policy", value: "no-referrer"},
+                    {key: "Cache-Control", value: "no-store"},
+                ],
+            },
         ];
     },
     turbopack: {

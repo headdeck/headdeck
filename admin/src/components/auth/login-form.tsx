@@ -12,7 +12,7 @@ import {Card, CardContent, CardDescription, CardHeader, CardTitle} from "@/compo
 import {Input} from "@/components/ui/input";
 import {Label} from "@/components/ui/label";
 
-export default function LoginForm({basePath}: {basePath: string}) {
+export default function LoginForm({redirectTo}: {redirectTo: string}) {
     const router = useRouter();
 
     const [apiKey, setApiKey] = useState("");
@@ -48,7 +48,7 @@ export default function LoginForm({basePath}: {basePath: string}) {
                 return;
             }
 
-            router.replace(`${basePath}/`);
+            router.replace(redirectTo);
             router.refresh();
         } catch {
             setError("Authentication failed. Please try again.");

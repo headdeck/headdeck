@@ -13,8 +13,15 @@ export const proxy = auth((request) => {
 
     if (pathname === "/login") {
         if (authenticated) {
+            const authId = request.nextUrl.searchParams.get("authId");
+
+            const destination = authId &&
+            /^hskey-authreq-[A-Za-z0-9_-]+$/.test(authId)
+                ? `${basePath}/register/${authId}`
+                : `${basePath}/`;
+
             return NextResponse.redirect(
-                new URL(`${basePath}/`, request.url),
+                new URL(destination, request.url),
             );
         }
 
@@ -22,9 +29,20 @@ export const proxy = auth((request) => {
     }
 
     if (!authenticated) {
-        return NextResponse.redirect(
-            new URL(`${basePath}/login`, request.url),
+        const loginUrl = new URL(
+            `${basePath}/login`,
+            request.url,
         );
+
+        const registration = pathname.match(
+            /^\/register\/(hskey-authreq-[A-Za-z0-9_-]+)\/?$/,
+        );
+
+        if (registration) {
+            loginUrl.searchParams.set("authId", registration[1]);
+        }
+
+        return NextResponse.redirect(loginUrl);
     }
 
     return NextResponse.next();
@@ -40,6 +58,7 @@ export const config = {
         "/access-policies/:path*",
         "/api-keys/:path*",
         "/settings/:path*",
+        "/register/:path*",
         "/login",
     ],
 };
