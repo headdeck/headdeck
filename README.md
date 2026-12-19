@@ -6,9 +6,7 @@ HeadDeck is an independent, community-driven web application for managing [Heads
 
 Built with Next.js and TypeScript, HeadDeck communicates with the Headscale management API from the server. It does not require a separate application backend or database.
 
-> **Status — v0.3.0:** HeadDeck is available as a public Docker image for Linux AMD64 and ARM64. Core management features have been manually exercised against Headscale v0.29.7, and the container build and runtime have been tested. Browser-based device registration has also been manually tested in local and deployed environments, including authentication redirects and shared-hostname prefix hosting. Broader compatibility testing, a formal security review, and comprehensive production deployment validation are still pending. This is an early community release, not a production-readiness guarantee.
-
-> **Development branch:** Automatic API selection for Headscale v0.29.x and v0.30.x is implemented here. Native API integration targets v0.30.0-alpha.1; complete dual-version runtime verification is pending. The published v0.3.0 image predates these changes.
+> **Status — v0.4.0:** HeadDeck supports Headscale v0.29.x and introduces experimental native API support for v0.30.0-alpha.1. The same Docker image has been manually exercised against both server versions. Broader integration testing, a formal security review, and comprehensive production deployment validation remain outstanding.
 
 ## Preview
 
@@ -19,7 +17,7 @@ Explore the interface in the [screenshots gallery](#screenshots) below.
 ## Features
 
 - **Dashboard:** Total and online node counts, user counts, approved route counts, online/offline summaries, and recently registered nodes.
-- **Nodes:** Browse, search, sort, and paginate nodes; inspect details; rename, expire, and delete nodes; manage tags and approved routes.
+- **Nodes:** Browse, search, sort, and paginate nodes; inspect details; rename, expire, and delete nodes; manage tags and approved routes; manage device approval on native servers.
 - **Device onboarding**: Register new devices through a guided workflow using interactive authentication or single-use pre-authentication keys. Generate Tailscale connection commands directly from HeadDeck.
 - **Browser-based device registration:** Optionally redirect Headscale-generated registration links to HeadDeck, sign in as an administrator, and authorize devices under an existing Headscale user. Registration links are preserved through login.
 - **Users:** Browse and manage Headscale users, including creating, renaming, and deleting users.
@@ -107,7 +105,7 @@ The Next.js server handles authenticated communication with Headscale. Interacti
 Prebuilt images are published to [GitHub Container Registry](https://github.com/orgs/headdeck/packages/container/package/headdeck) for `linux/amd64` and `linux/arm64`.
 
 ```bash
-docker pull ghcr.io/headdeck/headdeck:0.3.0
+docker pull ghcr.io/headdeck/headdeck:0.4.0
 ```
 
 Use a versioned tag for reproducible deployments. The latest tag may change as new releases are published.
@@ -143,7 +141,7 @@ The existing port mapping is preserved for compatibility with remote reverse pro
 docker compose up -d
 ```
 
-Open the configured public HeadDeck URL and use **Settings → Test Connection** after signing in. Use a versioned image tag for reproducibility; `latest` does not necessarily contain development-branch features.
+Open the configured public HeadDeck URL and use **Settings → Test Connection** after signing in. Use a versioned image tag for reproducibility; `latest` tracks published stable HeadDeck releases.
 
 ### Headscale running on the Docker host
 
@@ -170,7 +168,7 @@ The Headscale listener must accept connections from the Docker network. Prefer H
 
 ### Container health
 
-The development image includes a Docker health check against `GET /api/health` on the internal listening port. It returns `{"status":"ok"}` without authentication or Headscale access. It checks application liveness, not Headscale readiness. It requires no reverse-proxy route and does not automatically restart an unhealthy container. Use Settings to check Headscale connectivity separately.
+Starting with v0.4.0, the image includes a Docker health check against `GET /api/health` on the internal listening port. It returns `{"status":"ok"}` without authentication or Headscale access. It checks application liveness, not Headscale readiness. It requires no reverse-proxy route and does not automatically restart an unhealthy container. Use Settings to check Headscale connectivity separately.
 
 ### Hosting under a URL prefix (runtime `BASE_PATH`)
 
@@ -393,7 +391,7 @@ All application configuration is server-side unless explicitly noted. Docker Com
 
 Build-only settings: `NEXT_PUBLIC_APP_VERSION` is generated from `admin/package.json` by Next.js configuration; `CI=true` and `PNPM_CONF_CONFIRM_MODULES_PURGE=false` are set in the Docker builder. These are not required deployment settings. Auth.js and Node.js have other framework-level settings; the table covers HeadDeck's explicit configuration and relevant deployment controls.
 
-`HEADSCALE_API_PREFIX` is obsolete in the development branch and ignored by the version-aware transport. Keep it for older images if needed; remove it after upgrading. Generate `AUTH_SECRET` using `openssl rand -base64 32` or `pnpm dlx auth secret`. Never put an API key in public environment variables. Recreate the container after changing `.env`.
+`HEADSCALE_API_PREFIX` is obsolete starting with v0.4.0 and ignored by the version-aware transport. Keep it for older images if needed; remove it after upgrading. Generate `AUTH_SECRET` using `openssl rand -base64 32` or `pnpm dlx auth secret`. Never put an API key in public environment variables. Recreate the container after changing `.env`.
 
 ### Run locally
 
@@ -420,16 +418,16 @@ The CI workflow builds the shared package, typechecks admin and builds the produ
 
 ## Compatibility
 
-The published v0.3.0 release was manually tested against Headscale v0.29.7. The development branch discovers the server using `GET /version` and selects the API automatically:
+Starting with v0.4.0, HeadDeck discovers the server using `GET /version` and selects the API automatically:
 
 | Headscale version | API prefix | Status |
 | --- | --- | --- |
-| v0.29.x | `/api/v1` | Legacy compatibility implemented; migration regression testing pending |
-| v0.30.x | `/api/headscale/v0` | Native compatibility implemented against v0.30.0-alpha.1; full runtime testing pending |
+| v0.29.x | `/api/v1` | Supported; manually tested against v0.29.8 |
+| v0.30.x | `/api/headscale/v0` | Experimental; manually tested against v0.30.0-alpha.1 |
 
 Other version families are rejected rather than guessed. Future v0.30 prereleases or stable releases may change the API contract. Settings displays the detected version and API generation. API-key authentication remains supported; OAuth login is not implemented.
 
-Native key revocation retains records until Headscale removes them. Native user deletion is deliberately blocked when dependent nodes or key records exist. Native policy writes and node mutations use revision checks where supported; legacy policy conflict detection is best effort. Native registration and SSH authentication request handling are implemented, but full end-to-end verification is pending.
+Native key revocation retains records until Headscale removes them. Native user deletion is deliberately blocked when dependent nodes or key records exist. Native policy writes and node mutations use revision checks where supported; legacy policy conflict detection is best effort. Native registration and SSH authentication request handling are implemented; comprehensive end-to-end testing, including SSH authentication, remains pending.
 
 ## Security considerations
 
@@ -472,6 +470,9 @@ For responsible disclosure, see the [Security Policy](SECURITY.md). Please repor
 - [x] Guided device registration and onboarding
 - [x] Browser-based device registration with login destination preservation
 - [x] Manual refresh controls for administration pages
+- [x] Automatic API version detection and separate legacy/native schemas
+- [x] Native Headscale v0.30 API integration (experimental)
+- [x] Initial dual-version container runtime testing
 
 ### Phase 3 — Release readiness
 
