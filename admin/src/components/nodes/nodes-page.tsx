@@ -18,7 +18,7 @@ import {
     X
 } from "lucide-react";
 
-import {NodeSchema, UserSchema} from "@headdeck/shared";
+import {NodeModel, UserSchema} from "@headdeck/shared";
 
 import Pagination from "@/components/common/pagination";
 import NodeDetails from "@/components/nodes/node-details";
@@ -32,7 +32,7 @@ import AddDeviceDialog from "@/components/nodes/add-device-dialog";
 
 import {RefreshCw} from "lucide-react";
 
-type Node = NodeSchema.NodeSummary;
+type Node = NodeModel.ManagedNode;
 
 type Props = {
     nodes: Node[];
@@ -47,7 +47,7 @@ type SortDirection = "asc" | "desc";
 type StatusFilter = "all" | NodeStatus;
 
 function getIPv4(node: Node) {
-    return node.ipAddresses.find((ip) => ip.includes(".")) ?? "—";
+    return node.addresses.find((ip) => ip.includes(".")) ?? "—";
 }
 
 export default function NodesPage({
@@ -88,9 +88,9 @@ export default function NodesPage({
                 const matchesSearch = [
                     node.id,
                     node.name,
-                    node.givenName,
-                    node.user.name,
-                    ...node.ipAddresses,
+                    node.hostname,
+                    node.user?.loginName ?? "",
+                    ...node.addresses,
                     ...node.tags,
                 ].some((value) => value.toLowerCase().includes(query));
 
@@ -111,7 +111,13 @@ export default function NodesPage({
                         break;
 
                     case "user":
-                        result = a.user.name.localeCompare(b.user.name);
+                        result = (
+                            a.user?.loginName ||
+                            a.tags.join(", ")
+                        ).localeCompare(
+                            b.user?.loginName ||
+                            b.tags.join(", "),
+                        );
                         break;
 
                     case "status": {
@@ -297,7 +303,7 @@ export default function NodesPage({
                                             size="sm"
                                             onClick={() => handleSort("user")}
                                         >
-                                            User
+                                            Owner
                                             <SortIcon field="user"/>
                                         </Button>
                                     </TableHead>
@@ -335,12 +341,16 @@ export default function NodesPage({
                                                     <Monitor className="size-4 text-muted-foreground"/>
                                                 )}
                                                 <span className="font-medium">
-                                                    {node.givenName || node.name}
+                                                    {node.name}
                                                 </span>
                                             </div>
                                         </TableCell>
 
-                                        <TableCell>{node.user.name}</TableCell>
+                                        <TableCell>
+                                            {node.user?.loginName ||
+                                                node.tags.join(", ") ||
+                                                "—"}
+                                        </TableCell>
 
                                         <TableCell className="font-mono text-xs">
                                             {getIPv4(node)}
@@ -367,9 +377,9 @@ export default function NodesPage({
 
                                         <TableCell>
                                             <div className="flex flex-col items-start gap-1.5">
-                                                {node.availableRoutes.length ? (
-                                                    node.availableRoutes.map((route) => {
-                                                        const approved = node.approvedRoutes.includes(route);
+                                                {node.advertisedRoutes.length ? (
+                                                    node.advertisedRoutes.map((route) => {
+                                                        const approved = node.enabledRoutes.includes(route);
 
                                                         return (
                                                             <div

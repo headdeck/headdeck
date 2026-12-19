@@ -4,7 +4,7 @@ import {type SubmitEvent, useState} from "react";
 import {useRouter} from "next/navigation";
 import {LoaderCircle} from "lucide-react";
 
-import {NodeSchema} from "@headdeck/shared";
+import {NodeModel, NodeSchema} from "@headdeck/shared";
 
 import {renameNodeAction} from "@/app/(dashboard)/nodes/actions";
 import {Button} from "@/components/ui/button";
@@ -21,7 +21,7 @@ import {Input} from "@/components/ui/input";
 import {Label} from "@/components/ui/label";
 
 type Props = {
-    node: NodeSchema.NodeSummary;
+    node: NodeModel.ManagedNode;
     onSuccess: () => void;
 };
 
@@ -29,7 +29,9 @@ export default function RenameNodeDialog({node, onSuccess}: Props) {
     const router = useRouter();
 
     const [open, setOpen] = useState(false);
-    const [name, setName] = useState(node.givenName || node.name);
+    const [snapshot, setSnapshot] = useState(node);
+    const target = open ? snapshot : node;
+    const [name, setName] = useState(target.name);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
@@ -39,7 +41,7 @@ export default function RenameNodeDialog({node, onSuccess}: Props) {
         if (loading) return;
 
         const parsed = NodeSchema.RenameNodeSchema.safeParse({
-            id: node.id,
+            id: target.id,
             newName: name,
         });
 
@@ -48,7 +50,7 @@ export default function RenameNodeDialog({node, onSuccess}: Props) {
             return;
         }
 
-        if (parsed.data.newName === (node.givenName || node.name)) {
+        if (parsed.data.newName === (target.name)) {
             setOpen(false);
             return;
         }
@@ -57,7 +59,10 @@ export default function RenameNodeDialog({node, onSuccess}: Props) {
         setError(null);
 
         try {
-            const result = await renameNodeAction(parsed.data);
+            const result = await renameNodeAction(
+                parsed.data,
+                NodeModel.getNodeMutationContext(target),
+            );
 
             if (!result.success) {
                 setError(result.error);
@@ -68,7 +73,7 @@ export default function RenameNodeDialog({node, onSuccess}: Props) {
             onSuccess();
             router.refresh();
         } catch {
-            setError("Unable to rename node. Please try again.");
+            setError("Unable to rename target. Please try again.");
         } finally {
             setLoading(false);
         }
@@ -84,7 +89,8 @@ export default function RenameNodeDialog({node, onSuccess}: Props) {
                 setError(null);
 
                 if (nextOpen) {
-                    setName(node.givenName || node.name);
+                    setSnapshot(node);
+                    setName(node.name);
                 }
             }}
         >
@@ -100,7 +106,7 @@ export default function RenameNodeDialog({node, onSuccess}: Props) {
                 <DialogHeader>
                     <DialogTitle>Rename Node</DialogTitle>
                     <DialogDescription>
-                        Change the display name for {node.name}.
+                        Change the display name for {target.name}.
                     </DialogDescription>
                 </DialogHeader>
 
@@ -144,7 +150,7 @@ export default function RenameNodeDialog({node, onSuccess}: Props) {
                             disabled={
                                 loading ||
                                 !name.trim() ||
-                                name.trim() === (node.givenName || node.name)
+                                name.trim() === (target.name)
                             }
                         >
                             {loading && (

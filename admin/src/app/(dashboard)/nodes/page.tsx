@@ -1,12 +1,12 @@
-import {listNodeSummaries} from "@/lib/api/nodes";
+import {listManagedNodes} from "@/lib/api/nodes";
 import {listAvailablePolicyTags} from "@/lib/api/policy-tags";
 import {listUsers} from "@/lib/api/users";
 
 import NodesPage from "@/components/nodes/nodes-page";
 
 export default async function Page() {
-    const [nodes, availableTags, {users}] = await Promise.all([
-        listNodeSummaries(),
+    const [{nodes}, availableTags, {users}] = await Promise.all([
+        listManagedNodes(),
         listAvailablePolicyTags(),
         listUsers(),
     ]);

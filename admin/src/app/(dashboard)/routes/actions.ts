@@ -2,18 +2,27 @@
 
 import {revalidatePath} from "next/cache";
 
-import {RouteSchema} from "@headdeck/shared";
+import {NodeModel, RouteSchema} from "@headdeck/shared";
 
 import {setApprovedRoutes} from "@/lib/api/routes";
 
+import * as NativeNodes from "@/lib/api/v2/nodes";
+
+import {
+    validateNodeMutationContext,
+    getNodeMutationError,
+} from "@/lib/api/node-mutation";
+
 type ActionResult =
-    | { success: true }
-    | { success: false; error: string };
+    | {success: true}
+    | {success: false; error: string};
 
 export async function setApprovedRoutesAction(
     input: RouteSchema.SetApprovedRoutes,
+    context: NodeModel.NodeMutationContext,
 ): Promise<ActionResult> {
-    const parsed = RouteSchema.SetApprovedRoutesSchema.safeParse(input);
+    const parsed =
+        RouteSchema.SetApprovedRoutesSchema.safeParse(input);
 
     if (!parsed.success) {
         return {
@@ -24,8 +33,20 @@ export async function setApprovedRoutesAction(
     }
 
     try {
-        await setApprovedRoutes(parsed.data);
+        const target =
+            await validateNodeMutationContext(context);
 
+        if (target.apiGeneration === "native") {
+            await NativeNodes.setNodeRoutes(
+                parsed.data.nodeId,
+                target.revision,
+                {routes: parsed.data.routes},
+            );
+        } else {
+            await setApprovedRoutes(parsed.data);
+        }
+
+        revalidatePath("/");
         revalidatePath("/routes");
         revalidatePath("/nodes");
 
@@ -33,9 +54,10 @@ export async function setApprovedRoutesAction(
     } catch (error) {
         return {
             success: false,
-            error: error instanceof Error
-                ? error.message
-                : "Failed to update approved routes.",
+            error: getNodeMutationError(
+                error,
+                "Failed to update approved routes.",
+            ),
         };
     }
 }

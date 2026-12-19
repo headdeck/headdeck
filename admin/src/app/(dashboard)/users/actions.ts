@@ -6,6 +6,7 @@ import {UserSchema} from "@headdeck/shared";
 
 import {createUser, deleteUser, renameUser,} from "@/lib/api/users";
 import {listNodes} from "@/lib/api/nodes";
+import {getHeadscaleApiGeneration} from "@/lib/api/headscale-version";
 
 type ActionResult =
     | { success: true }
@@ -71,12 +72,18 @@ export async function deleteUserAction(
     }
 
     try {
-        const {nodes} = await listNodes();
+        const apiGeneration = await getHeadscaleApiGeneration();
 
-        if (nodes.some((node) => node.user.id === parsed.data.id)) {
-            return invalidInput(
-                "This user still owns registered nodes. Remove or transfer them before deleting the user.",
-            );
+        if (apiGeneration === "legacy") {
+            const {nodes} = await listNodes();
+
+            if (nodes.some(
+                (node) => node.user.id === parsed.data.id,
+            )) {
+                return invalidInput(
+                    "This user still owns registered nodes. Remove or transfer them before deleting the user.",
+                );
+            }
         }
 
         await deleteUser(parsed.data);
@@ -85,7 +92,17 @@ export async function deleteUserAction(
         revalidatePath("/nodes");
 
         return {success: true};
-    } catch {
-        return invalidInput("Unable to delete user. Please try again.");
+    } catch (error) {
+        if (
+            error instanceof Error &&
+            error.message ===
+            "This user still owns registered nodes. Remove or transfer them before deleting the user."
+        ) {
+            return invalidInput(error.message);
+        }
+
+        return invalidInput(
+            "Unable to delete user. Please try again.",
+        );
     }
 }

@@ -4,7 +4,7 @@ import {type SubmitEvent, useState} from "react";
 import {useRouter} from "next/navigation";
 import {LoaderCircle, X} from "lucide-react";
 
-import {NodeSchema} from "@headdeck/shared";
+import {NodeModel, NodeSchema} from "@headdeck/shared";
 
 import {setNodeTagsAction} from "@/app/(dashboard)/nodes/actions";
 
@@ -22,30 +22,36 @@ import {Checkbox} from "@/components/ui/checkbox";
 import {Badge} from "@/components/ui/badge";
 
 type Props = {
-    node: NodeSchema.NodeSummary;
+    node: NodeModel.ManagedNode;
     availableTags: string[];
     onSuccess: () => void;
 };
 
 export default function EditNodeTagsDialog({
-                                       node,
-                                       availableTags,
-                                       onSuccess,
-                                   }: Props) {
+                                               node,
+                                               availableTags,
+                                               onSuccess,
+                                           }: Props) {
     const router = useRouter();
 
     const [open, setOpen] = useState(false);
-    const [tags, setTags] = useState<string[]>(node.tags);
+    const [snapshot, setSnapshot] = useState(node);
+    const target = open ? snapshot : node;
+    const [tags, setTags] = useState<string[]>(target.tags);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    const [confirmOwnershipChange, setConfirmOwnershipChange] = useState(false);
+
+    const changesOwnership = target.apiGeneration === "native" && target.user !== null;
 
     const options = Array.from(
-        new Set([...availableTags, ...node.tags]),
+        new Set([...availableTags, ...target.tags]),
     ).sort();
 
     function reset() {
         setTags(node.tags);
         setError(null);
+        setConfirmOwnershipChange(false);
     }
 
     function toggleTag(tag: string, checked: boolean) {
@@ -65,10 +71,11 @@ export default function EditNodeTagsDialog({
     async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
         event.preventDefault();
 
-        if (loading) return;
+        if (loading || (changesOwnership && !confirmOwnershipChange) ||
+            (target.apiGeneration === "native" && tags.length === 0)) return;
 
         const parsed = NodeSchema.SetNodeTagsSchema.safeParse({
-            id: node.id,
+            id: target.id,
             tags,
         });
 
@@ -80,7 +87,7 @@ export default function EditNodeTagsDialog({
             return;
         }
 
-        const originalTags = [...node.tags].sort();
+        const originalTags = [...target.tags].sort();
         const selectedTags = [...parsed.data.tags].sort();
 
         if (JSON.stringify(originalTags) === JSON.stringify(selectedTags)) {
@@ -92,7 +99,11 @@ export default function EditNodeTagsDialog({
         setError(null);
 
         try {
-            const result = await setNodeTagsAction(parsed.data);
+            const result = await setNodeTagsAction(
+                parsed.data,
+                NodeModel.getNodeMutationContext(target),
+                confirmOwnershipChange,
+            );
 
             if (!result.success) {
                 setError(result.error);
@@ -100,6 +111,7 @@ export default function EditNodeTagsDialog({
             }
 
             setOpen(false);
+            setConfirmOwnershipChange(false);
             onSuccess();
             router.refresh();
         } catch {
@@ -115,18 +127,21 @@ export default function EditNodeTagsDialog({
             onOpenChange={(nextOpen) => {
                 if (loading) return;
 
-                if (nextOpen) reset();
+                if (nextOpen) {
+                    setSnapshot(node);
+                    reset();
+                }
                 setOpen(nextOpen);
             }}
         >
-            <DialogTrigger render={<Button variant="outline">Edit Tags</Button>} />
+            <DialogTrigger render={<Button variant="outline">Edit Tags</Button>}/>
 
             <DialogContent>
                 <DialogHeader>
                     <DialogTitle>Edit Node Tags</DialogTitle>
                     <DialogDescription>
                         Select tags defined in your Headscale ACL policy
-                        for {node.givenName || node.name}.
+                        for {target.name}.
                     </DialogDescription>
                 </DialogHeader>
 
@@ -151,7 +166,7 @@ export default function EditNodeTagsDialog({
                                             aria-label={`Remove ${tag}`}
                                             className="rounded-sm"
                                         >
-                                            <X className="size-3" />
+                                            <X className="size-3"/>
                                         </button>
                                     </Badge>
                                 ))
@@ -181,7 +196,7 @@ export default function EditNodeTagsDialog({
                                                 checked={selected}
                                                 disabled={loading || !defined}
                                                 onCheckedChange={(checked) =>
-                                                    toggleTag(tag, checked === true)
+                                                    toggleTag(tag, checked)
                                                 }
                                             />
 
@@ -205,6 +220,35 @@ export default function EditNodeTagsDialog({
                         </p>
                     )}
 
+                    {changesOwnership && (
+                        <div className="space-y-3 rounded-md border p-3">
+                            <p className="text-sm font-medium">
+                                Change device ownership
+                            </p>
+
+                            <p className="text-sm text-muted-foreground">
+                                Assigning tags transfers ownership from the
+                                current user to the selected tags. This
+                                cannot be reversed through the Headscale API.
+                            </p>
+
+                            <label className="flex items-start gap-2 text-sm">
+                                <input
+                                    type="checkbox"
+                                    checked={confirmOwnershipChange}
+                                    disabled={loading}
+                                    onChange={(event) =>
+                                        setConfirmOwnershipChange(
+                                            event.target.checked,
+                                        )
+                                    }
+                                />
+
+                                I understand and confirm the ownership change.
+                            </label>
+                        </div>
+                    )}
+
                     <DialogFooter>
                         <Button
                             type="button"
@@ -215,8 +259,13 @@ export default function EditNodeTagsDialog({
                             Cancel
                         </Button>
 
-                        <Button type="submit" disabled={loading}>
-                            {loading && <LoaderCircle className="size-4 animate-spin" />}
+                        <Button type="submit"
+                                disabled={
+                                    loading
+                                    || (changesOwnership && !confirmOwnershipChange)
+                                    || (target.apiGeneration === "native" && tags.length === 0)
+                                }>
+                            {loading && <LoaderCircle className="size-4 animate-spin"/>}
                             Save Changes
                         </Button>
                     </DialogFooter>

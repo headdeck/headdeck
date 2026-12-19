@@ -2,7 +2,14 @@ import NextAuth from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 
 import {AuthSchema} from "@headdeck/shared";
-import {HEADSCALE_API_PREFIX} from "@/lib/utils";
+
+import {
+    validateHeadscaleCredentials,
+} from "@/lib/api/connection";
+
+import {
+    HeadscaleApiError,
+} from "@/lib/api/headscale-transport";
 
 export const {handlers, auth, signIn, signOut} = NextAuth({
     session: {
@@ -24,31 +31,26 @@ export const {handlers, auth, signIn, signOut} = NextAuth({
             },
 
             async authorize(credentials) {
-                const parsed = AuthSchema.LoginSchema.safeParse(credentials);
+                const parsed =
+                    AuthSchema.LoginSchema.safeParse(credentials);
 
                 if (!parsed.success) {
                     return null;
                 }
 
-                const headscaleUrl = process.env.HEADSCALE_URL?.replace(/\/+$/, "");
+                try {
+                    await validateHeadscaleCredentials(
+                        parsed.data.apiKey,
+                    );
+                } catch (error) {
+                    if (
+                        error instanceof HeadscaleApiError &&
+                        (error.status === 401 || error.status === 403)
+                    ) {
+                        return null;
+                    }
 
-                if (!headscaleUrl) {
-                    return null;
-                }
-
-                const response = await fetch(
-                    `${headscaleUrl}${HEADSCALE_API_PREFIX}/user`,
-                    {
-                        method: "GET",
-                        headers: {
-                            Authorization: `Bearer ${parsed.data.apiKey}`,
-                        },
-                        cache: "no-store",
-                    },
-                );
-
-                if (!response.ok) {
-                    return null;
+                    throw error;
                 }
 
                 return {

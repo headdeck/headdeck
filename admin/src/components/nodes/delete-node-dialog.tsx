@@ -4,7 +4,7 @@ import {type SubmitEvent, useState} from "react";
 import {useRouter} from "next/navigation";
 import {LoaderCircle, Trash2} from "lucide-react";
 
-import {NodeSchema} from "@headdeck/shared";
+import {NodeModel, NodeSchema} from "@headdeck/shared";
 
 import {deleteNodeAction} from "@/app/(dashboard)/nodes/actions";
 
@@ -22,7 +22,7 @@ import {Input} from "@/components/ui/input";
 import {Label} from "@/components/ui/label";
 
 type Props = {
-    node: NodeSchema.NodeSummary;
+    node: NodeModel.ManagedNode;
     onSuccess: () => void;
 };
 
@@ -33,11 +33,13 @@ export default function DeleteNodeDialog({
     const router = useRouter();
 
     const [open, setOpen] = useState(false);
+    const [snapshot, setSnapshot] = useState(node);
+    const target = open ? snapshot : node;
     const [confirmation, setConfirmation] = useState("");
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
-    const nodeName = node.givenName || node.name;
+    const nodeName = target.name;
     const confirmed = confirmation === nodeName;
 
     function reset() {
@@ -51,7 +53,7 @@ export default function DeleteNodeDialog({
         if (loading || !confirmed) return;
 
         const parsed = NodeSchema.DeleteNodeSchema.safeParse({
-            id: node.id,
+            id: target.id,
         });
 
         if (!parsed.success) {
@@ -65,7 +67,10 @@ export default function DeleteNodeDialog({
         setError(null);
 
         try {
-            const result = await deleteNodeAction(parsed.data);
+            const result = await deleteNodeAction(
+                parsed.data,
+                NodeModel.getNodeMutationContext(target),
+            );
 
             if (!result.success) {
                 setError(result.error);
@@ -76,7 +81,7 @@ export default function DeleteNodeDialog({
             onSuccess();
             router.refresh();
         } catch {
-            setError("Unable to delete node. Please try again.");
+            setError("Unable to delete target. Please try again.");
         } finally {
             setLoading(false);
         }
@@ -88,7 +93,10 @@ export default function DeleteNodeDialog({
             onOpenChange={(nextOpen) => {
                 if (loading) return;
 
-                if (nextOpen) reset();
+                if (nextOpen) {
+                    setSnapshot(node);
+                    reset();
+                }
                 setOpen(nextOpen);
             }}
         >

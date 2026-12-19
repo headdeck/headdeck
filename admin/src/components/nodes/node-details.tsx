@@ -1,6 +1,6 @@
 "use client";
 
-import {NodeSchema} from "@headdeck/shared";
+import {NodeModel} from "@headdeck/shared";
 
 import RenameNodeDialog from "@/components/nodes/rename-node-dialog";
 import ExpireNodeDialog from "@/components/nodes/expire-node-dialog";
@@ -11,7 +11,7 @@ import {Badge} from "@/components/ui/badge";
 import {Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle,} from "@/components/ui/sheet";
 import {getNodeStatusBadge} from "@/components/nodes/node-status";
 
-type Node = NodeSchema.NodeSummary;
+type Node = NodeModel.ManagedNode;
 
 type Props = {
     node: Node | null;
@@ -20,7 +20,8 @@ type Props = {
 };
 
 function formatDate(value: string | null) {
-    if (!value) return "Never";
+    if (!value || value.startsWith("0001-01-01T00:00:00")) return "Never";
+    if (!Number.isFinite(Date.parse(value))) return "—";
 
     return new Intl.DateTimeFormat("en", {
         year: "numeric",
@@ -34,8 +35,9 @@ function formatDate(value: string | null) {
 }
 
 export default function NodeDetails({node, onClose, availableTags}: Props) {
-    const ipv4 = node?.ipAddresses.find((ip) => ip.includes(".")) ?? "—";
-    const ipv6 = node?.ipAddresses.find((ip) => ip.includes(":")) ?? "—";
+    const routes = node ? [...new Set([...node.advertisedRoutes, ...node.enabledRoutes])] : [];
+    const ipv4 = node?.addresses.find((ip) => ip.includes(".")) ?? "—";
+    const ipv6 = node?.addresses.find((ip) => ip.includes(":")) ?? "—";
 
     return (
         <Sheet
@@ -52,7 +54,7 @@ export default function NodeDetails({node, onClose, availableTags}: Props) {
                     <>
                         <SheetHeader className="border-b">
                             <SheetTitle className="break-all">
-                                {node.givenName || node.name}
+                                {node.name}
                             </SheetTitle>
                             <SheetDescription>
                                 View node information and management options.
@@ -74,11 +76,16 @@ export default function NodeDetails({node, onClose, availableTags}: Props) {
                                 </h3>
 
                                 {[
-                                    ["Hostname", node.name],
-                                    ["User", node.user.name],
+                                    ["Hostname", node.hostname],
+                                    [
+                                        "Owner",
+                                        node.user?.loginName ||
+                                        node.tags.join(", ") ||
+                                        "—",
+                                    ],
                                     ["IPv4", ipv4],
                                     ["IPv6", ipv6],
-                                    ["Registered", formatDate(node.createdAt)],
+                                    ["Registered", formatDate(node.created)],
                                     ["Last Seen", formatDate(node.lastSeen)],
                                     ["Expires", node.expiry ? formatDate(node.expiry) : "Never"],
                                 ].map(([label, value]) => (
@@ -117,10 +124,10 @@ export default function NodeDetails({node, onClose, availableTags}: Props) {
                             <section className="space-y-3 border-t pt-5">
                                 <div className="flex flex-wrap items-center justify-between gap-3">
                                     <h3 className="font-semibold">
-                                        Available Routes
+                                        Routes
                                     </h3>
 
-                                    {node.availableRoutes.length > 0 && (
+                                    {routes.length > 0 && (
                                         <RouteManagementDialog
                                             key={`routes-${node.id}`}
                                             node={node}
@@ -128,9 +135,9 @@ export default function NodeDetails({node, onClose, availableTags}: Props) {
                                     )}
                                 </div>
 
-                                {node.availableRoutes.length ? (
-                                    node.availableRoutes.map((route) => {
-                                        const approved = node.approvedRoutes.includes(route);
+                                {routes.length ? (
+                                    routes.map((route) => {
+                                        const approved = node.enabledRoutes.includes(route);
 
                                         return (
                                             <div

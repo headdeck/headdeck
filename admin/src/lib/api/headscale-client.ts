@@ -4,16 +4,12 @@ import {z} from "zod";
 
 import {getHeadscaleApiKey} from "@/lib/credential-helper";
 import {HEADSCALE_API_PREFIX} from "@/lib/utils";
+import {VersionSchema} from "@headdeck/shared";
 
-export class HeadscaleApiError extends Error {
-    constructor(
-        public readonly status: number,
-        message: string,
-    ) {
-        super(message);
-        this.name = "HeadscaleApiError";
-    }
-}
+import {headscaleTransport} from "@/lib/api/headscale-transport";
+import {getHeadscaleApiGeneration} from "@/lib/api/headscale-version";
+
+export {HeadscaleApiError} from "@/lib/api/headscale-transport";
 
 export async function headscaleRequest<T extends z.ZodType>(
     path: string,
@@ -89,4 +85,73 @@ export async function headscaleRequest<T extends z.ZodType>(
     const data: unknown = await response.json();
 
     return schema.parse(data);
+}
+
+export type HeadscaleRequestDefinition<T extends z.ZodType> = {
+    path: string;
+    schema: T;
+    options?: RequestInit;
+};
+
+export type VersionedHeadscaleRequest<
+    L extends z.ZodType,
+    N extends z.ZodType,
+> = {
+    legacy: HeadscaleRequestDefinition<L>;
+    native: HeadscaleRequestDefinition<N>;
+};
+
+export type VersionedHeadscaleResponse<
+    L extends z.ZodType,
+    N extends z.ZodType,
+> =
+    | {
+    apiGeneration: "legacy";
+    data: z.output<L>;
+}
+    | {
+    apiGeneration: "native";
+    data: z.output<N>;
+};
+
+export async function headscaleVersionedRequest<
+    L extends z.ZodType,
+    N extends z.ZodType,
+>(
+    request: VersionedHeadscaleRequest<L, N>,
+): Promise<VersionedHeadscaleResponse<L, N>> {
+    const apiKey = await getHeadscaleApiKey();
+
+    const apiGeneration: VersionSchema.ApiGeneration =
+        await getHeadscaleApiGeneration();
+
+    if (apiGeneration === "native") {
+        const {path, schema, options} = request.native;
+
+        const data = await headscaleTransport(
+            {apiKey, apiGeneration},
+            path,
+            schema,
+            options,
+        );
+
+        return {
+            apiGeneration,
+            data,
+        };
+    }
+
+    const {path, schema, options} = request.legacy;
+
+    const data = await headscaleTransport(
+        {apiKey, apiGeneration},
+        path,
+        schema,
+        options,
+    );
+
+    return {
+        apiGeneration,
+        data,
+    };
 }

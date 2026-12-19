@@ -27,3 +27,19 @@ export type {
 } from "./lib/policy-acl-validation.js";
 
 export {formatPolicyDocument} from "./lib/policy-format.js";
+
+export * as VersionSchema from "./schemas/version.schema.js";
+
+export {
+    detectApiGeneration,
+    HEADSCALE_API_PREFIXES,
+} from "./lib/api-version.js";
+
+export * as V2 from "./schemas/v2/index.js";
+
+export * as NodeModel from "./models/node.model.js";
+
+export {
+    normalizeLegacyNode,
+    normalizeNativeNode,
+} from "./lib/node-normalizer.js";
