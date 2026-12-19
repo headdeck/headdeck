@@ -1,18 +1,16 @@
 import ApiKeysPage from "@/components/api-keys/api-keys-page";
-import {listApiKeys} from "@/lib/api/api-keys";
+import {listManagedApiKeys} from "@/lib/api/api-keys";
 import {
     getCurrentApiKey,
-    isCurrentApiKey,
+    resolveCurrentManagedApiKey,
 } from "@/lib/api/api-key-protection";
 
 export default async function Page() {
-    const apiKeys = await listApiKeys();
+    const apiKeys = await listManagedApiKeys();
     const currentApiKey = await getCurrentApiKey();
 
     const currentApiKeyId =
-        apiKeys.find((key) =>
-            isCurrentApiKey(key.prefix, currentApiKey),
-        )?.id ?? null;
+        resolveCurrentManagedApiKey(apiKeys, currentApiKey)?.id ?? null;
 
     return (
         <ApiKeysPage

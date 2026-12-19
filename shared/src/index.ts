@@ -7,12 +7,36 @@ export * as PreAuthKeySchema from "./schemas/pre-auth-key.schema.js";
 export * as RouteSchema from "./schemas/route.schema.js";
 export * as ApiKeySchema from "./schemas/api-key.schema.js";
 
+export * as VersionSchema from "./schemas/version.schema.js";
+export * as V2 from "./schemas/v2/index.js";
+
+export * as NodeModel from "./models/node.model.js";
+export * as ApiKeyModel from "./models/api-key.model.js";
+
+export {
+    detectApiGeneration,
+    HEADSCALE_API_PREFIXES,
+} from "./lib/api-version.js";
+
+export {
+    normalizeLegacyNode,
+    normalizeNativeNode,
+} from "./lib/node-normalizer.js";
+
+export {
+    normalizeLegacyApiKey,
+    normalizeNativeApiKey,
+} from "./lib/api-key-normalizer.js";
+
 export {
     parsePolicyDocument,
     getAvailablePolicyTags,
 } from "./lib/policy.js";
 
-export {updatePolicyMapEntry, updatePolicyAcl} from "./lib/policy-editor.js";
+export {
+    updatePolicyMapEntry,
+    updatePolicyAcl,
+} from "./lib/policy-editor.js";
 
 export {
     validateAclRule,
@@ -26,20 +50,6 @@ export type {
     AclValidationResult,
 } from "./lib/policy-acl-validation.js";
 
-export {formatPolicyDocument} from "./lib/policy-format.js";
-
-export * as VersionSchema from "./schemas/version.schema.js";
-
 export {
-    detectApiGeneration,
-    HEADSCALE_API_PREFIXES,
-} from "./lib/api-version.js";
-
-export * as V2 from "./schemas/v2/index.js";
-
-export * as NodeModel from "./models/node.model.js";
-
-export {
-    normalizeLegacyNode,
-    normalizeNativeNode,
-} from "./lib/node-normalizer.js";
+    formatPolicyDocument,
+} from "./lib/policy-format.js";

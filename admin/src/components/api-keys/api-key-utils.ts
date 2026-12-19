@@ -1,18 +1,14 @@
-import type {ApiKeySchema} from "@headdeck/shared";
+import type {ApiKeyModel} from "@headdeck/shared";
 
-export type ApiKey = ApiKeySchema.ApiKey;
+export type ApiKey = ApiKeyModel.ManagedApiKey;
 
-export function isNeverExpiring(key: ApiKey): boolean {
-    return key.expiration.startsWith("0001-01-01T00:00:00");
+export function getStatus(key: ApiKey): string {
+    return key.state === "valid" ? "active" : key.state;
 }
 
-export function isExpired(
-    key: ApiKey,
-    now = Date.now(),
-): boolean {
-    if (isNeverExpiring(key)) return false;
-
-    return new Date(key.expiration).getTime() <= now;
+export function statusLabel(key: ApiKey): string {
+    const status = getStatus(key);
+    return status.charAt(0).toUpperCase() + status.slice(1);
 }
 
 export function formatDate(value: string | null): string {
