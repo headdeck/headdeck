@@ -1,9 +1,11 @@
 "use server";
 
+import {publicErrorMessage} from "@/lib/api/public-error";
+
 import {revalidatePath} from "next/cache";
 import {parsePolicyDocument, PolicySchema, PolicyModel, VersionSchema} from "@headdeck/shared";
 import {z} from "zod";
-import {setManagedPolicy, PolicyConflictError} from "@/lib/api/managed-policy";
+import {setManagedPolicy, PolicyConflictError, PolicyReadOnlyError} from "@/lib/api/managed-policy";
 import {getHeadscaleApiGeneration} from "@/lib/api/headscale-version";
 import {getHeadscaleApiKey} from "@/lib/credential-helper";
 import * as NativePolicy from "@/lib/api/v2/policy";
@@ -32,8 +34,12 @@ export async function publishPolicyAction(input: z.input<typeof PublishSchema>):
     if (!parsed.success) return {success: false, error: "Invalid policy publishing request."};
     const {context, draft} = parsed.data;
     try {
-        PolicySchema.SetPolicySchema.parse({policy: draft});
-        parsePolicyDocument(draft);
+        try {
+            PolicySchema.SetPolicySchema.parse({policy: draft});
+            parsePolicyDocument(draft);
+        } catch {
+            return {success: false, error: "Invalid policy document. Check the policy syntax and fields."};
+        }
         if (context.apiGeneration === "legacy" && context.originalPolicy === draft) {
             return {success: false, error: "There are no changes to publish."};
         }
@@ -50,9 +56,11 @@ export async function publishPolicyAction(input: z.input<typeof PublishSchema>):
                 `${issue.line !== undefined ? `Line ${issue.line}${issue.column !== undefined ? `, column ${issue.column}` : ""}: ` : ""}${issue.message}`
             ) : [];
             if (details.success && details.data.failedTestCount) messages.push(`${details.data.failedTestCount} policy tests failed.`);
-            return {success: false, error: [error.message, ...messages].join("\n")};
+            return {success: false, error: ["Headscale rejected the policy.", ...messages].join("\n").slice(0, 8192)};
         }
-        return {success: false, error: error instanceof Error ? error.message : "Failed to publish policy."};
+        if (error instanceof PolicyReadOnlyError) return {success: false, error: error.message};
+        if (context.apiGeneration === "legacy" && error instanceof HeadscaleApiError && error.status === 400) return {success: false, error: error.message.slice(0, 4096)};
+        return {success: false, error: publicErrorMessage(error, "Failed to publish policy. Check the current policy before retrying.")};
     }
 }
 
@@ -86,8 +94,9 @@ export async function validatePolicyAction(input: z.input<typeof ValidateSchema>
                 `${issue.line !== undefined ? `Line ${issue.line}${issue.column !== undefined ? `, column ${issue.column}` : ""}: ` : ""}${issue.message}`
             ) : [];
             if (details.success && details.data.failedTestCount) messages.push(`${details.data.failedTestCount} policy tests failed.`);
-            return {success: false, error: [error.message, ...messages].join("\n")};
+            return {success: false, error: ["Headscale rejected the policy.", ...messages].join("\n").slice(0, 8192)};
         }
-        return {success: false, error: error instanceof Error ? error.message : "Failed to validate policy."};
+        if (apiGeneration === "legacy" && error instanceof HeadscaleApiError && error.status === 400) return {success: false, error: error.message.slice(0, 4096)};
+        return {success: false, error: publicErrorMessage(error, "Failed to validate policy.")};
     }
 }

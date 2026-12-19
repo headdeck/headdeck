@@ -1,5 +1,7 @@
 import "server-only";
 
+import {PublicError} from "@/lib/api/public-error";
+
 import {ApiKeyModel, ApiKeySchema, normalizeLegacyApiKey, normalizeNativeApiKey} from "@headdeck/shared";
 
 import {headscaleRequest} from "@/lib/api/headscale-client";
@@ -71,7 +73,7 @@ export async function createManagedApiKey(
             !Number.isFinite(expiryTime) ||
             expiryTime <= Date.now()
         ) {
-            throw new Error(
+            throw new PublicError(
                 "API key expiration must be in the future.",
             );
         }

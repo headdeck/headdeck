@@ -1,5 +1,7 @@
 import {redirect} from "next/navigation";
 
+import {publicErrorMessage} from "@/lib/api/public-error";
+
 import {auth} from "@/auth";
 import SettingsPage from "@/components/settings/settings-page";
 import {getHeadscaleVersion, type HeadscaleVersionInfo} from "@/lib/api/headscale-version";
@@ -17,9 +19,7 @@ export default async function Page() {
     try {
         server = await getHeadscaleVersion();
     } catch (error) {
-        discoveryError = error instanceof Error
-            ? error.message
-            : "Unable to discover Headscale version.";
+        discoveryError = publicErrorMessage(error, "Unable to discover Headscale version.");
     }
 
     return (

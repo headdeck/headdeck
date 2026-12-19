@@ -1,5 +1,7 @@
 "use server";
 
+import {publicErrorMessage} from "@/lib/api/public-error";
+
 import {testHeadscaleConnection} from "@/lib/api/connection";
 import {type HeadscaleVersionInfo} from "@/lib/api/headscale-version";
 
@@ -24,9 +26,7 @@ export async function testHeadscaleConnectionAction(): Promise<ConnectionTestRes
     } catch (error) {
         return {
             success: false,
-            error: error instanceof Error
-                ? error.message
-                : "Unable to connect to Headscale",
+            error: publicErrorMessage(error, "Unable to connect to Headscale. Check the server configuration and connectivity."),
         };
     }
 }

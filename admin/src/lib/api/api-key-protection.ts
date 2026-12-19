@@ -1,5 +1,7 @@
 import "server-only";
 
+import {PublicError} from "@/lib/api/public-error";
+
 import type {ApiKeyModel} from "@headdeck/shared";
 import {getHeadscaleApiKey} from "@/lib/credential-helper";
 import {listManagedApiKeys} from "@/lib/api/api-keys";
@@ -8,7 +10,7 @@ export async function getCurrentApiKey(): Promise<string> {
     const apiKey = await getHeadscaleApiKey();
 
     if (!apiKey.startsWith("hskey-api-")) {
-        throw new Error(
+        throw new PublicError(
             "Invalid Headscale API key format",
         );
     }
@@ -82,7 +84,7 @@ export async function assertNotCurrentManagedApiKey(
     );
 
     if (!current) {
-        throw new Error(
+        throw new PublicError(
             "Unable to identify the current API key. " +
             "Credential modification has been blocked.",
         );
@@ -93,7 +95,7 @@ export async function assertNotCurrentManagedApiKey(
     );
 
     if (targetMatches.length !== 1) {
-        throw new Error(
+        throw new PublicError(
             "Unable to uniquely identify the target API key.",
         );
     }
@@ -101,7 +103,7 @@ export async function assertNotCurrentManagedApiKey(
     const target = targetMatches[0];
 
     if (target.id === current.id) {
-        throw new Error(
+        throw new PublicError(
             "You cannot expire, delete or revoke the API key " +
             "used by your current session.",
         );

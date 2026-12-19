@@ -1,5 +1,7 @@
 import "server-only";
 
+import {PublicError} from "@/lib/api/public-error";
+
 import {detectApiGeneration, VersionSchema,} from "@headdeck/shared";
 
 export type HeadscaleVersionInfo = {
@@ -39,7 +41,7 @@ async function discoverHeadscaleVersion(
     });
 
     if (!response.ok) {
-        throw new Error(
+        throw new PublicError(
             `Headscale version discovery failed (${response.status})`,
         );
     }
@@ -51,8 +53,8 @@ async function discoverHeadscaleVersion(
     const apiGeneration = detectApiGeneration(version.version);
 
     if (!apiGeneration) {
-        throw new Error(
-            `Unsupported Headscale version: ${version.version}`,
+        throw new PublicError(
+            "Unsupported Headscale version. HeadDeck supports v0.29 and v0.30.",
         );
     }
 
@@ -66,7 +68,7 @@ export async function getHeadscaleVersion(): Promise<HeadscaleVersionInfo> {
     const baseUrl = process.env.HEADSCALE_URL?.trim();
 
     if (!baseUrl) {
-        throw new Error("HEADSCALE_URL is not configured");
+        throw new PublicError("HEADSCALE_URL is not configured");
     }
 
     if (

@@ -1,5 +1,7 @@
 import "server-only";
 
+import {PublicError} from "@/lib/api/public-error";
+
 import {z} from "zod";
 
 import {AuthKeyModel, normalizeLegacyAuthKey, normalizeNativeAuthKey, PreAuthKeySchema, V2} from "@headdeck/shared";
@@ -111,7 +113,7 @@ async function assertApiGeneration(
     const generation = await getHeadscaleApiGeneration();
 
     if (generation !== expected) {
-        throw new Error(
+        throw new PublicError(
             "The Headscale API version has changed. " +
             "Refresh the page before making changes.",
         );
@@ -125,7 +127,7 @@ function validateExpiry(expiry: string): void {
         !Number.isFinite(expiryTime) ||
         expiryTime <= Date.now()
     ) {
-        throw new Error(
+        throw new PublicError(
             "Authentication key expiration must be in the future.",
         );
     }
@@ -194,7 +196,7 @@ export async function expireManagedAuthKey(
     await assertApiGeneration(target.apiGeneration);
 
     if (target.apiGeneration !== "legacy") {
-        throw new Error(
+        throw new PublicError(
             "Native authentication keys cannot be expired manually. " +
             "Use revocation instead.",
         );
@@ -213,7 +215,7 @@ export async function deleteManagedAuthKey(
     await assertApiGeneration(target.apiGeneration);
 
     if (target.apiGeneration !== "legacy") {
-        throw new Error(
+        throw new PublicError(
             "Native authentication keys cannot be deleted directly. " +
             "Use revocation instead.",
         );
@@ -232,7 +234,7 @@ export async function revokeManagedAuthKey(
     await assertApiGeneration(target.apiGeneration);
 
     if (target.apiGeneration !== "native") {
-        throw new Error(
+        throw new PublicError(
             "Authentication key revocation requires " +
             "the native Headscale API.",
         );

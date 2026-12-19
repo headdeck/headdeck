@@ -1,5 +1,7 @@
 "use server";
 
+import {PublicError, publicErrorMessage} from "@/lib/api/public-error";
+
 import {revalidatePath} from "next/cache";
 
 import {getHeadscaleApiGeneration} from "@/lib/api/headscale-version";
@@ -22,7 +24,7 @@ async function mutate(input: AuthKeyMutationTarget, operation: "expire" | "delet
         revalidatePath("/preauth-keys");
         return {success: true as const};
     } catch (error) {
-        return {success: false as const, error: error instanceof Error ? error.message : "Key operation failed."};
+        return {success: false as const, error: publicErrorMessage(error, "Key operation failed. Refresh and check the key status before retrying.")};
     }
 }
 export async function expirePreAuthKeyAction(input: AuthKeyMutationTarget) { return mutate(input, "expire"); }
@@ -58,7 +60,7 @@ export async function deleteExpiredPreAuthKeysAction(
     let failedIds: string[] = [];
 
     try {
-        if (await getHeadscaleApiGeneration() !== "legacy") throw new Error("Bulk deletion is legacy-only.");
+        if (await getHeadscaleApiGeneration() !== "legacy") throw new PublicError("Bulk deletion is legacy-only.");
         const {authKeys: preAuthKeys} = await listManagedAuthKeys();
 
         const expiredKeys = preAuthKeys.filter((key) => {
@@ -117,9 +119,7 @@ export async function deleteExpiredPreAuthKeysAction(
 
         return {
             success: false,
-            error: error instanceof Error
-                ? error.message
-                : "Failed to delete expired keys.",
+            error: publicErrorMessage(error, "Failed to delete expired keys."),
             deletedIds,
             failedIds,
         };

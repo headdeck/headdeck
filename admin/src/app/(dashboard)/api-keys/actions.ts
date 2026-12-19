@@ -1,5 +1,7 @@
 "use server";
 
+import {PublicError, publicErrorMessage} from "@/lib/api/public-error";
+
 import {z} from "zod";
 import {revokeApiKey} from "@/lib/api/v2/api-keys";
 import {revalidatePath} from "next/cache";
@@ -16,9 +18,7 @@ type CreateResult =
     | { success: false; error: string };
 
 function errorMessage(error: unknown): string {
-    return error instanceof Error
-        ? error.message
-        : "An unexpected error occurred.";
+    return publicErrorMessage(error, "API key operation failed. Refresh and check the key status before retrying.");
 }
 
 export async function createApiKeyAction(
@@ -62,15 +62,15 @@ async function mutate(input: Mutation, operation: "expire" | "delete"): Promise<
         const data = MutationSchema.parse(input);
         const target = await assertNotCurrentManagedApiKey(data.id);
         if (target.apiGeneration !== data.apiGeneration || target.prefix !== data.prefix) {
-            throw new Error("API key information changed. Refresh and try again.");
+            throw new PublicError("API key information changed. Refresh and try again.");
         }
         if (target.apiGeneration === "native") {
             if (operation !== "delete" || target.state !== "valid") {
-                throw new Error("Only valid native API keys can be revoked here.");
+                throw new PublicError("Only valid native API keys can be revoked here.");
             }
             await revokeApiKey(target.id);
         } else if (operation === "expire") {
-            if (target.state !== "valid") throw new Error("API key is not active.");
+            if (target.state !== "valid") throw new PublicError("API key is not active.");
             await expireApiKey({prefix: target.prefix});
         } else {
             await deleteApiKey({prefix: target.prefix});

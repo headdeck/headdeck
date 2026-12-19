@@ -1,5 +1,7 @@
 import "server-only";
 
+import {PublicError, publicErrorMessage} from "@/lib/api/public-error";
+
 import {NodeModel} from "@headdeck/shared";
 
 import {
@@ -20,7 +22,7 @@ export async function validateNodeMutationContext(
         await getHeadscaleApiGeneration();
 
     if (context.apiGeneration !== apiGeneration) {
-        throw new Error(
+        throw new PublicError(
             "The Headscale API version has changed. " +
             "Refresh the page before making changes.",
         );
@@ -46,7 +48,5 @@ export function getNodeMutationError(
         );
     }
 
-    return error instanceof Error
-        ? error.message
-        : fallback;
+    return publicErrorMessage(error, fallback);
 }

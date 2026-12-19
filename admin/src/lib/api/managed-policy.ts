@@ -1,5 +1,7 @@
 import "server-only";
 
+import {PublicError} from "@/lib/api/public-error";
+
 import {PolicyModel, VersionSchema} from "@headdeck/shared";
 import {getPolicy as getLegacyPolicy, setPolicy as setLegacyPolicy} from "@/lib/api/policy";
 import {getHeadscaleApiGeneration} from "@/lib/api/headscale-version";
@@ -64,7 +66,7 @@ async function assertApiGeneration(
         await getHeadscaleApiGeneration();
 
     if (generation !== expected) {
-        throw new Error(
+        throw new PublicError(
             "The Headscale API version has changed. " +
             "Refresh the page before making changes.",
         );
