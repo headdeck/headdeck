@@ -16,22 +16,35 @@ export class HeadscaleApiError extends Error {
     }
 }
 
-export type HeadscaleTransportOptions = {
+export type HeadscaleTransportCredentials = {
     apiKey: string;
     apiGeneration: VersionSchema.ApiGeneration;
 };
 
-function parseLegacyError(data: unknown): string | undefined {
-    if (typeof data !== "object" || data === null) {
+export type HeadscaleResponse<T> = {
+    data: T;
+    headers: Headers;
+    status: number;
+};
+
+function parseLegacyError(
+    payload: unknown,
+): string | undefined {
+    if (
+        typeof payload !== "object" ||
+        payload === null
+    ) {
         return undefined;
     }
 
-    if ("message" in data && typeof data.message === "string") {
-        return data.message;
+    const error = payload as Record<string, unknown>;
+
+    if (typeof error.message === "string") {
+        return error.message;
     }
 
-    if ("error" in data && typeof data.error === "string") {
-        return data.error;
+    if (typeof error.error === "string") {
+        return error.error;
     }
 
     return undefined;
@@ -44,10 +57,10 @@ async function parseApiError(
     const fallback =
         `Headscale API request failed (${response.status})`;
 
-    let data: unknown;
+    let payload: unknown;
 
     try {
-        data = await response.json();
+        payload = await response.json();
     } catch {
         return new HeadscaleApiError(
             response.status,
@@ -56,79 +69,85 @@ async function parseApiError(
     }
 
     if (apiGeneration === "native") {
-        const parsed = V2.ApiSchema.ProblemSchema.safeParse(data);
+        const result =
+            V2.ApiSchema.ProblemSchema.safeParse(payload);
 
-        if (parsed.success) {
-            const problem = parsed.data;
+        if (result.success) {
+            const problem = result.data;
 
             return new HeadscaleApiError(
                 response.status,
-                problem.detail || problem.title || fallback,
+                problem.detail ||
+                problem.title ||
+                fallback,
                 problem.code,
                 problem,
             );
         }
     }
 
-    const message = parseLegacyError(data);
-
     return new HeadscaleApiError(
         response.status,
-        message ? `${fallback}: ${message}` : fallback,
+        parseLegacyError(payload) || fallback,
     );
 }
 
-export async function headscaleTransport<T extends z.ZodType>(
-    credentials: HeadscaleTransportOptions,
+export async function headscaleTransportWithMetadata<
+    T extends z.ZodType,
+>(
+    credentials: HeadscaleTransportCredentials,
     path: string,
     schema: T,
     options: RequestInit = {},
-): Promise<z.output<T>> {
-    const baseUrl = process.env.HEADSCALE_URL;
+): Promise<HeadscaleResponse<z.output<T>>> {
+    const baseUrl = process.env.HEADSCALE_SERVER_URL;
 
     if (!baseUrl) {
-        throw new Error("HEADSCALE_URL is not configured");
+        throw new Error(
+            "HEADSCALE_SERVER_URL is not configured.",
+        );
     }
 
-    if (!path.startsWith("/") || path.startsWith("//")) {
-        throw new Error(
-            "Headscale API path must be relative to the configured origin",
-        );
+    if (
+        !path.startsWith("/") ||
+        path.startsWith("//")
+    ) {
+        throw new Error("Invalid Headscale API path.");
     }
 
     const prefix =
         HEADSCALE_API_PREFIXES[credentials.apiGeneration];
 
-    const url = new URL(
-        `${prefix}${path}`,
-        baseUrl,
-    );
+    const base = new URL(baseUrl);
+    const url = new URL(`${prefix}${path}`, base);
 
     if (
-        url.origin !== new URL(baseUrl).origin ||
+        url.origin !== base.origin ||
         !url.pathname.startsWith(`${prefix}/`)
     ) {
-        throw new Error("Invalid Headscale API path");
+        throw new Error("Invalid Headscale API URL.");
     }
 
-    const requestHeaders = new Headers(options.headers);
+    const headers = new Headers(options.headers);
 
-    requestHeaders.set(
+    headers.set(
         "Authorization",
         `Bearer ${credentials.apiKey}`,
     );
 
-    requestHeaders.set(
+    headers.set(
         "Accept",
         "application/json, application/problem+json",
     );
 
     const response = await fetch(url, {
         ...options,
-        headers: requestHeaders,
+        headers,
         cache: "no-store",
         redirect: "error",
-        signal: options.signal ?? AbortSignal.timeout(30000),
+        signal:
+            options.signal ??
+            AbortSignal.timeout(30_000),
     });
 
     if (!response.ok) {
@@ -138,11 +157,33 @@ export async function headscaleTransport<T extends z.ZodType>(
         );
     }
 
-    if (response.status === 204) {
-        return schema.parse(undefined);
-    }
+    const payload: unknown =
+        response.status === 204
+            ? undefined
+            : await response.json();
 
-    const data: unknown = await response.json();
+    return {
+        data: schema.parse(payload),
+        headers: response.headers,
+        status: response.status,
+    };
+}
 
-    return schema.parse(data);
+export async function headscaleTransport<
+    T extends z.ZodType,
+>(
+    credentials: HeadscaleTransportCredentials,
+    path: string,
+    schema: T,
+    options: RequestInit = {},
+): Promise<z.output<T>> {
+    const response =
+        await headscaleTransportWithMetadata(
+            credentials,
+            path,
+            schema,
+            options,
+        );
+
+    return response.data;
 }

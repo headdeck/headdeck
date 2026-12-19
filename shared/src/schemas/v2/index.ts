@@ -5,3 +5,4 @@ export * as OwnerSchema from "./owner.schema.js";
 export * as NodeSchema from "./node.schema.js";
 export * as ApiKeySchema from "./api-key.schema.js";
 export * as AuthKeySchema from "./auth-key.schema.js";
+export * as PolicySchema from "./policy.schema.js";

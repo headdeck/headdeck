@@ -13,6 +13,7 @@ export * as V2 from "./schemas/v2/index.js";
 export * as NodeModel from "./models/node.model.js";
 export * as ApiKeyModel from "./models/api-key.model.js";
 export * as AuthKeyModel from "./models/auth-key.model.js";
+export * as PolicyModel from "./models/policy.model.js";
 
 export {
     detectApiGeneration,
