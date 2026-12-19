@@ -38,3 +38,29 @@ export async function answerAuthRequestAction(input: z.input<typeof InputSchema>
         return {success: false, error: "Unable to confirm the result. Check the request or device status before trying again."};
     }
 }
+
+const ManualRegistrationSchema = z.strictObject({
+    id: z.string().trim().min(1).max(256),
+    userId: z.string().regex(/^\d+$/),
+});
+
+export async function registerManualDeviceAction(
+    input: z.input<typeof ManualRegistrationSchema>,
+): Promise<Result> {
+    const parsed = ManualRegistrationSchema.safeParse(input);
+    if (!parsed.success) {
+        return {success: false, error: "Invalid registration details."};
+    }
+
+    try {
+        const apiGeneration = await getHeadscaleApiGeneration();
+        return await answerAuthRequestAction({
+            action: "register",
+            id: parsed.data.id,
+            userId: parsed.data.userId,
+            apiGeneration,
+        });
+    } catch {
+        return {success: false, error: "Unable to confirm registration. Check device status before trying again."};
+    }
+}
