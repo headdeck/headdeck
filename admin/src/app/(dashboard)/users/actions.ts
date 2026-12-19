@@ -5,6 +5,8 @@ import {revalidatePath} from "next/cache";
 import {UserSchema} from "@headdeck/shared";
 
 import {createUser, deleteUser, renameUser,} from "@/lib/api/users";
+import {UserDeletionBlockedError} from "@/lib/api/v2/users";
+import {HeadscaleApiError} from "@/lib/api/headscale-transport";
 import {listNodes} from "@/lib/api/nodes";
 import {getHeadscaleApiGeneration} from "@/lib/api/headscale-version";
 
@@ -93,6 +95,14 @@ export async function deleteUserAction(
 
         return {success: true};
     } catch (error) {
+        if (error instanceof UserDeletionBlockedError) {
+            return invalidInput(error.message);
+        }
+
+        if (error instanceof HeadscaleApiError && error.code === "user_changed") {
+            return invalidInput("User dependencies changed. Refresh before deleting the user.");
+        }
+
         if (
             error instanceof Error &&
             error.message ===

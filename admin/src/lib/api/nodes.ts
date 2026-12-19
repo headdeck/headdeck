@@ -24,14 +24,6 @@ export async function listNodes(): Promise<NodeSchema.ListNodesResponse> {
     );
 }
 
-export async function listNodeSummaries(): Promise<NodeSchema.NodeSummary[]> {
-    const {nodes} = await listNodes();
-
-    return nodes.map((node) =>
-        NodeSchema.NodeSummarySchema.parse(node),
-    );
-}
-
 export async function renameNode(
     input: NodeSchema.RenameNode,
 ): Promise<z.infer<typeof NodeSchema.RenameNodeResponseSchema>> {

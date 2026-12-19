@@ -7,6 +7,13 @@ import {getHeadscaleApiKey} from "@/lib/credential-helper";
 import {headscaleTransport} from "@/lib/api/headscale-transport";
 import {collectHeadscalePages} from "@/lib/api/pagination";
 
+export class UserDeletionBlockedError extends Error {
+    constructor(message: string) {
+        super(message);
+        this.name = "UserDeletionBlockedError";
+    }
+}
+
 const UserIdSchema = z.string().regex(/^\d+$/);
 const DeleteExpectationSchema = z.string().regex(/^[0-9a-f]{16}$/);
 
@@ -120,22 +127,22 @@ export async function deleteUser(
     const preview = await previewDeleteUser(id);
 
     if (preview.nodes.length > 0) {
-        throw new Error(
+        throw new UserDeletionBlockedError(
             "Cannot delete a user that still owns nodes.",
         );
     }
 
     if (preview.apiKeyCount > 0) {
-        throw new Error(
+        throw new UserDeletionBlockedError(
             "Cannot delete a user that still owns API keys. " +
-            "Revoke or remove the associated API keys first.",
+            "Associated key records must be removed before deletion.",
         );
     }
 
     if (preview.authKeyCount > 0) {
-        throw new Error(
+        throw new UserDeletionBlockedError(
             "Cannot delete a user that still owns " +
-            "pre-authentication keys.",
+            "pre-authentication keys. Associated key records must be removed first.",
         );
     }
 

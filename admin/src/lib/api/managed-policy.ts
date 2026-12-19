@@ -158,19 +158,3 @@ export async function setManagedPolicy(
         etag: null,
     });
 }
-
-export async function validateManagedPolicy(
-    policy: string,
-    apiGeneration: VersionSchema.ApiGeneration,
-): Promise<void> {
-    await assertApiGeneration(apiGeneration);
-
-    if (apiGeneration !== "native") {
-        throw new Error(
-            "Native policy validation requires " +
-            "the native Headscale API.",
-        );
-    }
-
-    await NativePolicy.validatePolicy({policy});
-}
