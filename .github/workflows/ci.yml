@@ -2,7 +2,8 @@ name: CI
 
 on:
   push:
-    branches: [master]
+    branches:
+      - master
   pull_request:
   workflow_dispatch:
 
@@ -10,23 +11,36 @@ permissions:
   contents: read
 
 jobs:
-  compile:
+  build:
     runs-on: ubuntu-latest
+
     env:
       NEXT_TELEMETRY_DISABLED: "1"
       PNPM_CONF_CONFIRM_MODULES_PURGE: "false"
+
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-node@v4
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
         with:
           node-version: "26"
+
       - name: Install pnpm
         run: npm install -g pnpm@12
+
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
-      - name: Build shared package
+
+      - name: Build shared
         run: pnpm --filter @headdeck/shared build
+
+      - name: Generate Next.js types
+        run: pnpm --filter @headdeck/admin exec next typegen
+
       - name: Typecheck admin
         run: pnpm --filter @headdeck/admin exec tsc --noEmit
+
       - name: Build admin
         run: pnpm --filter @headdeck/admin build
