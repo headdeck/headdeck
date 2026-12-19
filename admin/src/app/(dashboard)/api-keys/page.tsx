@@ -5,6 +5,8 @@ import {
     resolveCurrentManagedApiKey,
 } from "@/lib/api/api-key-protection";
 
+export const dynamic = "force-dynamic";
+
 export default async function Page() {
     const apiKeys = await listManagedApiKeys();
     const currentApiKey = await getCurrentApiKey();

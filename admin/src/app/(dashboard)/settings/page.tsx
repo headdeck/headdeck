@@ -6,6 +6,8 @@ import {auth} from "@/auth";
 import SettingsPage from "@/components/settings/settings-page";
 import {getHeadscaleVersion, type HeadscaleVersionInfo} from "@/lib/api/headscale-version";
 
+export const dynamic = "force-dynamic";
+
 export default async function Page() {
     const session = await auth();
 

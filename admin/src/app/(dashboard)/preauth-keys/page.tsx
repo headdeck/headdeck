@@ -5,6 +5,8 @@ import {getHeadscaleApiGeneration} from "@/lib/api/headscale-version";
 import {listUsers} from "@/lib/api/users";
 import {listAvailablePolicyTags} from "@/lib/api/policy-tags";
 
+export const dynamic = "force-dynamic";
+
 export default async function Page() {
     const [
         {authKeys},

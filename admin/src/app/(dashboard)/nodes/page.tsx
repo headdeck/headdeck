@@ -4,6 +4,8 @@ import {listUsers} from "@/lib/api/users";
 
 import NodesPage from "@/components/nodes/nodes-page";
 
+export const dynamic = "force-dynamic";
+
 export default async function Page() {
     const [{nodes}, availableTags, {users}] = await Promise.all([
         listManagedNodes(),
