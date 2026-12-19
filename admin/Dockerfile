@@ -6,6 +6,7 @@ FROM node:26-alpine3.24 AS builder
 WORKDIR /app
 
 ENV CI=true
+ENV NEXT_TELEMETRY_DISABLED=1
 ENV PNPM_CONF_CONFIRM_MODULES_PURGE=false
 
 RUN npm install -g pnpm@12
@@ -21,7 +22,7 @@ COPY admin/package.json admin/pnpm-lock.yaml ./admin/
 # ===============================
 # Install workspace dependencies
 # ===============================
-RUN pnpm install
+RUN pnpm install --frozen-lockfile
 
 # ===============================
 # Build shared package
@@ -55,6 +56,7 @@ RUN addgroup -g 1000 -S node && \
 WORKDIR /app
 
 ENV NODE_ENV=production
+ENV NEXT_TELEMETRY_DISABLED=1
 ENV PORT=3000
 ENV HOSTNAME=0.0.0.0
 
@@ -86,5 +88,8 @@ RUN mkdir -p .next/cache && \
     chown -R node:node .next
 
 USER node
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
+    CMD node -e "fetch('http://127.0.0.1:' + (process.env.PORT || '3000') + '/api/health', {signal: AbortSignal.timeout(4000)}).then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
 
 CMD ["node", "server.js"]

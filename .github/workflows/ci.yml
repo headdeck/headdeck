@@ -1,0 +1,32 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compile:
+    runs-on: ubuntu-latest
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+      PNPM_CONF_CONFIRM_MODULES_PURGE: "false"
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "26"
+      - name: Install pnpm
+        run: npm install -g pnpm@12
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Build shared package
+        run: pnpm --filter @headdeck/shared build
+      - name: Typecheck admin
+        run: pnpm --filter @headdeck/admin exec tsc --noEmit
+      - name: Build admin
+        run: pnpm --filter @headdeck/admin build
