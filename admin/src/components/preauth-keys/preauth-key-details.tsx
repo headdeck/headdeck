@@ -2,7 +2,7 @@
 
 import {Check, ShieldCheck, XCircle} from "lucide-react";
 
-import {PreAuthKeySchema} from "@headdeck/shared";
+import {AuthKeyModel} from "@headdeck/shared";
 
 import ExpirePreAuthKeyDialog from "@/components/preauth-keys/expire-preauth-key-dialog";
 import DeletePreAuthKeyDialog from "@/components/preauth-keys/delete-preauth-key-dialog";
@@ -10,7 +10,7 @@ import DeletePreAuthKeyDialog from "@/components/preauth-keys/delete-preauth-key
 import {Badge} from "@/components/ui/badge";
 import {Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle,} from "@/components/ui/sheet";
 
-type PreAuthKey = PreAuthKeySchema.PreAuthKey;
+type PreAuthKey = AuthKeyModel.ManagedAuthKey;
 
 type Props = {
     selectedKey: PreAuthKey | null;
@@ -19,21 +19,14 @@ type Props = {
     onDeleteSuccess: (deletedKeyId: string) => void;
 };
 
-type KeyStatus = "active" | "used" | "expired";
+type KeyStatus = string;
 
 function getStatus(key: PreAuthKey): KeyStatus {
-    if (new Date(key.expiration).getTime() <= Date.now()) {
-        return "expired";
-    }
-
-    if (!key.reusable && key.used) {
-        return "used";
-    }
-
-    return "active";
+    return key.state === "valid" ? "active" : key.state;
 }
 
-function formatDate(value: string) {
+function formatDate(value: string | null) {
+    if (!value || !Number.isFinite(Date.parse(value))) return "—";
     return new Intl.DateTimeFormat("en", {
         year: "numeric",
         month: "short",
@@ -67,7 +60,7 @@ function StatusBadge({status}: { status: KeyStatus }) {
     return (
         <Badge variant="outline">
             <XCircle className="size-3"/>
-            Expired
+            {status === "expired" ? "Expired" : status === "revoked" ? "Revoked" : status}
         </Badge>
     );
 }
@@ -121,10 +114,14 @@ export default function PreAuthKeyDetails({
 
                                 {[
                                     ["Key ID", selectedKey.id],
-                                    ["Key", selectedKey.key],
+                                    ["Prefix", selectedKey.prefix ?? "Not available"],
+                                    ["Description", selectedKey.description ?? "—"],
+                                    ["Preapproved", selectedKey.preapproved === null ? "—" : selectedKey.preapproved ? "Yes" : "No"],
+                                    ["Revoked", formatDate(selectedKey.revoked)],
+                                    ["Removal", formatDate(selectedKey.removal)],
                                     [
                                         "User",
-                                        selectedKey.user?.name ?? "Unknown",
+                                        selectedKey.user?.name ?? (selectedKey.tags.join(", ") || "Unknown"),
                                     ],
                                     [
                                         "Reusable",
@@ -140,11 +137,11 @@ export default function PreAuthKeyDetails({
                                     ],
                                     [
                                         "Created",
-                                        formatDate(selectedKey.createdAt),
+                                        formatDate(selectedKey.created),
                                     ],
                                     [
                                         "Expires",
-                                        formatDate(selectedKey.expiration),
+                                        formatDate(selectedKey.expiry),
                                     ],
                                 ].map(([label, value]) => (
                                     <div
@@ -168,8 +165,8 @@ export default function PreAuthKeyDetails({
                                 </h3>
 
                                 <div className="flex flex-wrap gap-2">
-                                    {selectedKey.aclTags.length > 0 ? (
-                                        selectedKey.aclTags.map((tag) => (
+                                    {selectedKey.tags.length > 0 ? (
+                                        selectedKey.tags.map((tag) => (
                                             <Badge
                                                 key={tag}
                                                 variant="outline"
@@ -190,7 +187,7 @@ export default function PreAuthKeyDetails({
                                     Management Actions
                                 </h3>
 
-                                {status === "active" && (
+                                {status === "active" && selectedKey.apiGeneration === "legacy" && (
                                     <ExpirePreAuthKeyDialog
                                         key={selectedKey.id}
                                         keyData={selectedKey}
@@ -204,11 +201,11 @@ export default function PreAuthKeyDetails({
                                     </p>
                                 )}
 
-                                <DeletePreAuthKeyDialog
+                                {(selectedKey.apiGeneration === "legacy" || status === "active") && <DeletePreAuthKeyDialog
                                     key={selectedKey.id}
                                     keyData={selectedKey}
                                     onSuccess={onDeleteSuccess}
-                                />
+                                />}
                             </section>
                         </div>
                     </>

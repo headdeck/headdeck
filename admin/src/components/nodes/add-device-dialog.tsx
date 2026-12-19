@@ -7,7 +7,7 @@ import {useRouter} from "next/navigation";
 import {UserSchema} from "@headdeck/shared";
 
 import {registerNodeAction} from "@/app/(dashboard)/nodes/actions";
-import {createPreAuthKeyAction} from "@/app/(dashboard)/preauth-keys/actions";
+import {createDeviceAuthKeyAction} from "@/app/(dashboard)/preauth-keys/actions";
 
 import {Button} from "@/components/ui/button";
 import {
@@ -155,17 +155,7 @@ export default function AddDeviceDialog({
         setError(null);
 
         try {
-            const expiration = new Date(
-                Date.now() + 60 * 60 * 1000,
-            ).toISOString();
-
-            const result = await createPreAuthKeyAction({
-                user,
-                reusable: false,
-                ephemeral: false,
-                expiration,
-                aclTags: [],
-            });
+            const result = await createDeviceAuthKeyAction(user);
 
             if (!result.success) {
                 setError(result.error);

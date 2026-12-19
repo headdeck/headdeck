@@ -12,6 +12,7 @@ export * as V2 from "./schemas/v2/index.js";
 
 export * as NodeModel from "./models/node.model.js";
 export * as ApiKeyModel from "./models/api-key.model.js";
+export * as AuthKeyModel from "./models/auth-key.model.js";
 
 export {
     detectApiGeneration,
@@ -27,6 +28,11 @@ export {
     normalizeLegacyApiKey,
     normalizeNativeApiKey,
 } from "./lib/api-key-normalizer.js";
+
+export {
+    normalizeLegacyAuthKey,
+    normalizeNativeAuthKey,
+} from "./lib/auth-key-normalizer.js";
 
 export {
     parsePolicyDocument,

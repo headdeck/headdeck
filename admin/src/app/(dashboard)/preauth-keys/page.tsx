@@ -1,25 +1,29 @@
 import PreauthKeysPage from "@/components/preauth-keys/preauth-keys-page";
 
-import {listPreAuthKeys} from "@/lib/api/pre-auth-keys";
+import {listManagedAuthKeys} from "@/lib/api/pre-auth-keys";
+import {getHeadscaleApiGeneration} from "@/lib/api/headscale-version";
 import {listUsers} from "@/lib/api/users";
 import {listAvailablePolicyTags} from "@/lib/api/policy-tags";
 
 export default async function Page() {
     const [
-        {preAuthKeys},
+        {authKeys},
         {users},
         availableTags,
+        apiGeneration,
     ] = await Promise.all([
-        listPreAuthKeys(),
+        listManagedAuthKeys(),
         listUsers(),
         listAvailablePolicyTags(),
+        getHeadscaleApiGeneration(),
     ]);
 
     return (
         <PreauthKeysPage
-            keys={preAuthKeys}
+            keys={authKeys}
             users={users}
             availableTags={availableTags}
+            apiGeneration={apiGeneration}
         />
     );
 }

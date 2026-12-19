@@ -2,119 +2,32 @@
 
 import {revalidatePath} from "next/cache";
 
-import {PreAuthKeySchema} from "@headdeck/shared";
+import {getHeadscaleApiGeneration} from "@/lib/api/headscale-version";
 
-import {createPreAuthKey, deletePreAuthKey, expirePreAuthKey, listPreAuthKeys,} from "@/lib/api/pre-auth-keys";
+import {createManagedAuthKey, expireManagedAuthKey, deleteManagedAuthKey, revokeManagedAuthKey, listManagedAuthKeys, type CreateManagedAuthKey, type AuthKeyMutationTarget} from "@/lib/api/pre-auth-keys";
 
-type ActionResult =
-    | {
-    success: true;
-    key: string;
-}
-    | {
-    success: false;
-    error: string;
-};
-
-export async function createPreAuthKeyAction(
-    input: PreAuthKeySchema.CreatePreAuthKey,
-): Promise<ActionResult> {
-    const parsed = PreAuthKeySchema.CreatePreAuthKeySchema.safeParse(input);
-
-    if (!parsed.success) {
-        return {
-            success: false,
-            error: parsed.error.issues[0]?.message ?? "Invalid key configuration.",
-        };
-    }
-
-    if (new Date(parsed.data.expiration).getTime() <= Date.now()) {
-        return {
-            success: false,
-            error: "Expiration must be in the future.",
-        };
-    }
-
+export async function createPreAuthKeyAction(input: CreateManagedAuthKey) {
     try {
-        const response = await createPreAuthKey(parsed.data);
-
+        const result = await createManagedAuthKey(input);
         revalidatePath("/preauth-keys");
-
-        return {
-            success: true,
-            key: response.preAuthKey.key,
-        };
-    } catch (error) {
-        return {
-            success: false,
-            error: error instanceof Error
-                ? error.message
-                : "Failed to create pre-auth key.",
-        };
+        return {success: true as const, key: result.key};
+    } catch {
+        return {success: false as const, error: "Failed to create authentication key. Check configuration and refresh before retrying."};
     }
 }
 
-export async function expirePreAuthKeyAction(
-    input: PreAuthKeySchema.ExpirePreAuthKey,
-): Promise<
-    | { success: true }
-    | { success: false; error: string }
-> {
-    const parsed = PreAuthKeySchema.ExpirePreAuthKeySchema.safeParse(input);
-
-    if (!parsed.success) {
-        return {
-            success: false,
-            error: parsed.error.issues[0]?.message ?? "Invalid key ID.",
-        };
-    }
-
+async function mutate(input: AuthKeyMutationTarget, operation: "expire" | "delete" | "revoke") {
     try {
-        await expirePreAuthKey(parsed.data);
-
+        await ({expire: expireManagedAuthKey, delete: deleteManagedAuthKey, revoke: revokeManagedAuthKey}[operation])(input);
         revalidatePath("/preauth-keys");
-
-        return {success: true};
+        return {success: true as const};
     } catch (error) {
-        return {
-            success: false,
-            error: error instanceof Error
-                ? error.message
-                : "Failed to expire pre-auth key.",
-        };
+        return {success: false as const, error: error instanceof Error ? error.message : "Key operation failed."};
     }
 }
-
-export async function deletePreAuthKeyAction(
-    input: PreAuthKeySchema.DeletePreAuthKey,
-): Promise<
-    | { success: true }
-    | { success: false; error: string }
-> {
-    const parsed = PreAuthKeySchema.DeletePreAuthKeySchema.safeParse(input);
-
-    if (!parsed.success) {
-        return {
-            success: false,
-            error: parsed.error.issues[0]?.message ?? "Invalid key ID.",
-        };
-    }
-
-    try {
-        await deletePreAuthKey(parsed.data);
-
-        revalidatePath("/preauth-keys");
-
-        return {success: true};
-    } catch (error) {
-        return {
-            success: false,
-            error: error instanceof Error
-                ? error.message
-                : "Failed to delete pre-auth key.",
-        };
-    }
-}
+export async function expirePreAuthKeyAction(input: AuthKeyMutationTarget) { return mutate(input, "expire"); }
+export async function deletePreAuthKeyAction(input: AuthKeyMutationTarget) { return mutate(input, "delete"); }
+export async function revokePreAuthKeyAction(input: AuthKeyMutationTarget) { return mutate(input, "revoke"); }
 
 export type DeleteExpiredKeysResult =
     | {
@@ -145,10 +58,11 @@ export async function deleteExpiredPreAuthKeysAction(
     let failedIds: string[] = [];
 
     try {
-        const {preAuthKeys} = await listPreAuthKeys();
+        if (await getHeadscaleApiGeneration() !== "legacy") throw new Error("Bulk deletion is legacy-only.");
+        const {authKeys: preAuthKeys} = await listManagedAuthKeys();
 
         const expiredKeys = preAuthKeys.filter((key) => {
-            const expiration = new Date(key.expiration).getTime();
+            const expiration = key.expiry ? Date.parse(key.expiry) : NaN;
 
             return Number.isFinite(expiration)
                 && expiration <= Date.now();
@@ -157,16 +71,14 @@ export async function deleteExpiredPreAuthKeysAction(
         for (const key of expiredKeys) {
             try {
                 // Recheck the current record before deleting it.
-                const {preAuthKeys: latestKeys} = await listPreAuthKeys();
+                const {authKeys: latestKeys} = await listManagedAuthKeys();
                 const latest = latestKeys.find(
                     (item) => item.id === key.id,
                 );
 
                 if (!latest) continue;
 
-                const expiresAt = new Date(
-                    latest.expiration,
-                ).getTime();
+                const expiresAt = latest.expiry ? Date.parse(latest.expiry) : NaN;
 
                 if (
                     !Number.isFinite(expiresAt)
@@ -175,7 +87,7 @@ export async function deleteExpiredPreAuthKeysAction(
                     continue;
                 }
 
-                await deletePreAuthKey({id: key.id});
+                await deleteManagedAuthKey({id: key.id, apiGeneration: "legacy"});
                 deletedIds.push(key.id);
             } catch {
                 failedIds.push(key.id);
@@ -211,5 +123,23 @@ export async function deleteExpiredPreAuthKeysAction(
             deletedIds,
             failedIds,
         };
+    }
+}
+
+// The add-device wizard creates a short-lived, user-owned key on either API.
+export async function createDeviceAuthKeyAction(userId: string) {
+    if (typeof userId !== "string" || !/^\d+$/.test(userId)) {
+        return {success: false as const, error: "Select a valid Headscale user."};
+    }
+
+    try {
+        const apiGeneration = await getHeadscaleApiGeneration();
+        const expiry = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+
+        return await createPreAuthKeyAction(apiGeneration === "native"
+            ? {apiGeneration, input: {userId, reusable: false, ephemeral: false, preapproved: false, expiry}}
+            : {apiGeneration, input: {user: userId, reusable: false, ephemeral: false, expiration: expiry, aclTags: []}});
+    } catch {
+        return {success: false as const, error: "Unable to generate a device authentication key."};
     }
 }
