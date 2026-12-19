@@ -6,3 +6,4 @@ export * as NodeSchema from "./node.schema.js";
 export * as ApiKeySchema from "./api-key.schema.js";
 export * as AuthKeySchema from "./auth-key.schema.js";
 export * as PolicySchema from "./policy.schema.js";
+export * as AuthRequestSchema from "./auth-request.schema.js";
