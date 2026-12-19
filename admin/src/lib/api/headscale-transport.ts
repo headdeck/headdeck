@@ -100,11 +100,11 @@ export async function headscaleTransportWithMetadata<
     schema: T,
     options: RequestInit = {},
 ): Promise<HeadscaleResponse<z.output<T>>> {
-    const baseUrl = process.env.HEADSCALE_SERVER_URL;
+    const baseUrl = process.env.HEADSCALE_URL?.trim();
 
     if (!baseUrl) {
         throw new Error(
-            "HEADSCALE_SERVER_URL is not configured.",
+            "HEADSCALE_URL is not configured.",
         );
     }
 

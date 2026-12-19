@@ -4,7 +4,11 @@ import {z} from "zod";
 
 import {getHeadscaleApiKey} from "@/lib/credential-helper";
 import {headscaleTransport} from "@/lib/api/headscale-transport";
-import {getHeadscaleVersion, invalidateHeadscaleVersionCache,} from "@/lib/api/headscale-version";
+import {
+    getHeadscaleVersion,
+    type HeadscaleVersionInfo,
+    invalidateHeadscaleVersionCache,
+} from "@/lib/api/headscale-version";
 
 const ConnectionResponseSchema = z.object({
     users: z.array(z.unknown()),
@@ -13,7 +17,8 @@ const ConnectionResponseSchema = z.object({
 export async function validateHeadscaleCredentials(
     apiKey: string,
 ): Promise<void> {
-    const {apiGeneration} = await getHeadscaleVersion();
+    const {apiGeneration} =
+        await getHeadscaleVersion();
 
     const path = apiGeneration === "native"
         ? "/users?pageSize=1"
@@ -32,10 +37,14 @@ export async function validateHeadscaleCredentials(
     );
 }
 
-export async function testHeadscaleConnection(): Promise<void> {
+export async function testHeadscaleConnection(): Promise<
+    HeadscaleVersionInfo
+> {
     const apiKey = await getHeadscaleApiKey();
 
     invalidateHeadscaleVersionCache();
 
     await validateHeadscaleCredentials(apiKey);
+
+    return getHeadscaleVersion();
 }

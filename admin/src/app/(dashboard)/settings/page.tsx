@@ -2,6 +2,7 @@ import {redirect} from "next/navigation";
 
 import {auth} from "@/auth";
 import SettingsPage from "@/components/settings/settings-page";
+import {getHeadscaleVersion, type HeadscaleVersionInfo} from "@/lib/api/headscale-version";
 
 export default async function Page() {
     const session = await auth();
@@ -10,9 +11,22 @@ export default async function Page() {
         redirect("/login");
     }
 
+    let server: HeadscaleVersionInfo | null = null;
+    let discoveryError: string | null = null;
+
+    try {
+        server = await getHeadscaleVersion();
+    } catch (error) {
+        discoveryError = error instanceof Error
+            ? error.message
+            : "Unable to discover Headscale version.";
+    }
+
     return (
         <SettingsPage
-            serverUrl={process.env.HEADSCALE_URL ?? null}
+            serverUrl={process.env.HEADSCALE_URL?.trim() || null}
+            server={server}
+            discoveryError={discoveryError}
         />
     );
 }
