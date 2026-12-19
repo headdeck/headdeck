@@ -1,5 +1,6 @@
 "use client";
 
+import type {PolicyModel} from "@headdeck/shared";
 import {useState, useTransition} from "react";
 import {AlertTriangle, Loader2, Upload} from "lucide-react";
 
@@ -18,18 +19,17 @@ import {
 type Props = {
     open: boolean;
     onOpenChange: (open: boolean) => void;
-    originalPolicy: string;
+    context: PolicyModel.PolicyMutationContext;
     draft: string;
     onPublished: (
-        policy: string,
-        updatedAt: string | null,
+        policy: PolicyModel.ManagedPolicy,
     ) => void;
 };
 
 export default function PolicyPublishDialog({
                                                 open,
                                                 onOpenChange,
-                                                originalPolicy,
+                                                context,
                                                 draft,
                                                 onPublished,
                                             }: Props) {
@@ -55,7 +55,7 @@ export default function PolicyPublishDialog({
 
         startTransition(async () => {
             const result = await publishPolicyAction({
-                originalPolicy,
+                context,
                 draft,
             });
 
@@ -67,10 +67,11 @@ export default function PolicyPublishDialog({
 
             onPublished(
                 result.policy,
-                result.updatedAt,
             );
 
-            handleOpenChange(false);
+            setError(null);
+            setConflict(false);
+            onOpenChange(false);
         });
     }
 
@@ -115,7 +116,7 @@ export default function PolicyPublishDialog({
                             role="alert"
                             className="rounded-md border border-destructive/40 p-3 text-sm text-destructive"
                         >
-                            {error}
+                            <span className="whitespace-pre-wrap">{error}</span>
                         </div>
                     )}
                 </div>

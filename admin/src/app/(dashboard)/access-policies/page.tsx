@@ -1,17 +1,18 @@
 import AccessPoliciesPage from "@/components/access-policies/access-policies-page";
-import {getPolicy} from "@/lib/api/policy";
+import {getManagedPolicy} from "@/lib/api/managed-policy";
 import {listUsers} from "@/lib/api/users";
+
+export const dynamic = "force-dynamic";
 
 export default async function Page() {
     const [policy, usersResponse] = await Promise.all([
-        getPolicy(),
+        getManagedPolicy(),
         listUsers(),
     ]);
 
     return (
         <AccessPoliciesPage
-            initialPolicy={policy.policy}
-            updatedAt={policy.updatedAt ?? null}
+            initialSnapshot={policy}
             users={usersResponse.users}
         />
     );

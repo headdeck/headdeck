@@ -4,7 +4,7 @@ import {type SubmitEvent, useState} from "react";
 import {Check, Copy, KeyRound, Loader2, Plus} from "lucide-react";
 import {useRouter} from "next/navigation";
 
-import {UserSchema} from "@headdeck/shared";
+import {UserSchema, VersionSchema} from "@headdeck/shared";
 
 import {createPreAuthKeyAction} from "@/app/(dashboard)/preauth-keys/actions";
 
@@ -26,6 +26,7 @@ type Props = {
     onOpenChange: (open: boolean) => void;
     users: UserSchema.User[];
     availableTags: string[];
+    apiGeneration: VersionSchema.ApiGeneration;
 };
 
 export default function CreatePreAuthKeyDialog({
@@ -33,11 +34,18 @@ export default function CreatePreAuthKeyDialog({
                                                    onOpenChange,
                                                    users,
                                                    availableTags,
+                                                   apiGeneration,
                                                }: Props) {
     const router = useRouter();
 
+    const [owner, setOwner] = useState<"user" | "tags">("user");
+    const [description, setDescription] = useState("");
+    const [preapproved, setPreapproved] = useState(false);
+    const native = apiGeneration === "native";
     const [user, setUser] = useState("");
     const [expirationHours, setExpirationHours] = useState("24");
+    const [expiryMode, setExpiryMode] = useState<"duration" | "custom">("duration");
+    const [customExpiry, setCustomExpiry] = useState("");
     const [reusable, setReusable] = useState(false);
     const [ephemeral, setEphemeral] = useState(false);
     const [tags, setTags] = useState<string[]>([]);
@@ -48,8 +56,13 @@ export default function CreatePreAuthKeyDialog({
     const [copied, setCopied] = useState(false);
 
     function reset() {
+        setOwner("user");
+        setDescription("");
+        setPreapproved(false);
         setUser("");
         setExpirationHours("24");
+        setExpiryMode("duration");
+        setCustomExpiry("");
         setReusable(false);
         setEphemeral(false);
         setTags([]);
@@ -85,35 +98,38 @@ export default function CreatePreAuthKeyDialog({
 
         const hours = Number(expirationHours);
 
-        if (!Number.isFinite(hours) || hours <= 0) {
+        if (expiryMode === "duration" && (!Number.isFinite(hours) || hours <= 0)) {
             setError("Enter a valid expiration duration.");
             return;
         }
 
-        if (!users.some((item) => item.id === user)) {
+        if ((!native || owner === "user") && !users.some((item) => item.id === user)) {
             setError("Select a valid Headscale user.");
             return;
         }
 
-        const expiration = new Date(
-            Date.now() + hours * 60 * 60 * 1000,
-        );
+        if (native && owner === "tags" && !tags.length) { setError("Select at least one tag."); return; }
+        const expiration = expiryMode === "custom"
+            ? new Date(customExpiry)
+            : new Date(Date.now() + hours * 60 * 60 * 1000);
 
-        if (Number.isNaN(expiration.getTime())) {
-            setError("Invalid expiration duration.");
+        if (!Number.isFinite(expiration.getTime()) || expiration.getTime() <= Date.now()) {
+            setError("Select an expiration time in the future.");
             return;
         }
 
         setLoading(true);
 
         try {
-            const result = await createPreAuthKeyAction({
+            const result = await createPreAuthKeyAction(native ? {apiGeneration: "native", input: {
+                ...(owner === "user" ? {userId: user} : {tags}), description, preapproved, reusable, ephemeral, expiry: expiration.toISOString(),
+            }} : {apiGeneration: "legacy", input: {
                 user,
                 reusable,
                 ephemeral,
                 expiration: expiration.toISOString(),
                 aclTags: tags,
-            });
+            }});
 
             if (!result.success) {
                 setError(result.error);
@@ -173,7 +189,7 @@ export default function CreatePreAuthKeyDialog({
 
                                 <p className="text-xs text-muted-foreground">
                                     The full key may not be available again.
-                                    Headscale masks keys in subsequent list responses.
+                                    Copy the secret before closing this dialog.
                                 </p>
                             </div>
 
@@ -216,6 +232,15 @@ export default function CreatePreAuthKeyDialog({
                         </DialogHeader>
 
                         <div className="space-y-5 py-5">
+                            {native && <div className="space-y-2">
+                                <Label>Ownership</Label>
+                                <select className="h-9 w-full rounded-md border bg-background" value={owner} disabled={loading} onChange={e => setOwner(e.target.value === "tags" ? "tags" : "user")}>
+                                    <option value="user">User</option><option value="tags">Tags</option>
+                                </select>
+                                <Label>Description</Label><Input value={description} maxLength={50} disabled={loading} onChange={e => setDescription(e.target.value)}/>
+                                <label className="flex gap-2"><input type="checkbox" checked={preapproved} disabled={loading} onChange={e => setPreapproved(e.target.checked)}/>Preapprove device</label>
+                            </div>}
+                            {(!native || owner === "user") && <>
                             <div className="space-y-2">
                                 <Label htmlFor="preauth-user">
                                     User
@@ -239,26 +264,42 @@ export default function CreatePreAuthKeyDialog({
                                 </select>
                             </div>
 
+                            </>}
                             <div className="space-y-2">
-                                <Label htmlFor="preauth-expiration">
-                                    Expiration (hours)
-                                </Label>
-
-                                <Input
-                                    id="preauth-expiration"
-                                    type="number"
-                                    min="1"
-                                    step="1"
-                                    required
+                                <Label htmlFor="preauth-expiry-mode">Expiration</Label>
+                                <select
+                                    id="preauth-expiry-mode"
+                                    className="h-9 w-full rounded-md border bg-background px-3 text-sm"
+                                    value={expiryMode}
                                     disabled={loading}
-                                    value={expirationHours}
-                                    onChange={(event) =>
-                                        setExpirationHours(event.target.value)
-                                    }
-                                />
-
+                                    onChange={(event) => setExpiryMode(event.target.value === "custom" ? "custom" : "duration")}
+                                >
+                                    <option value="duration">Custom duration (hours)</option>
+                                    <option value="custom">Custom date and time</option>
+                                </select>
+                                {expiryMode === "duration" ? (
+                                    <Input
+                                        aria-label="Expiration duration in hours"
+                                        type="number"
+                                        min="0.01"
+                                        step="any"
+                                        required
+                                        disabled={loading}
+                                        value={expirationHours}
+                                        onChange={(event) => setExpirationHours(event.target.value)}
+                                    />
+                                ) : (
+                                    <Input
+                                        aria-label="Expiration date and time"
+                                        type="datetime-local"
+                                        required
+                                        disabled={loading}
+                                        value={customExpiry}
+                                        onChange={(event) => setCustomExpiry(event.target.value)}
+                                    />
+                                )}
                                 <p className="text-xs text-muted-foreground">
-                                    The key will expire after this duration.
+                                    {expiryMode === "custom" ? "Date and time are in your local timezone." : "Enter the number of hours until the key expires."}
                                 </p>
                             </div>
 
@@ -308,8 +349,8 @@ export default function CreatePreAuthKeyDialog({
                                 </label>
                             </div>
 
-                            <div className="space-y-3">
-                                <Label>ACL Tags (optional)</Label>
+                            {(!native || owner === "tags") && <div className="space-y-3">
+                                <Label>{native ? "Owner tags" : "ACL Tags (optional)"}</Label>
 
                                 {availableTags.length === 0 ? (
                                     <p className="text-sm text-muted-foreground">
@@ -347,7 +388,7 @@ export default function CreatePreAuthKeyDialog({
                                         ))}
                                     </div>
                                 )}
-                            </div>
+                            </div>}
 
                             {error && (
                                 <p role="alert" className="text-sm text-destructive">
@@ -368,7 +409,7 @@ export default function CreatePreAuthKeyDialog({
 
                             <Button
                                 type="submit"
-                                disabled={loading || users.length === 0}
+                                disabled={loading || ((!native || owner === "user") && users.length === 0)}
                             >
                                 {loading ? (
                                     <Loader2 className="size-4 animate-spin"/>

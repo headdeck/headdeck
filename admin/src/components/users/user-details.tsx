@@ -1,9 +1,8 @@
 "use client";
 
-import {NodeSchema, UserSchema} from "@headdeck/shared";
+import {NodeModel, UserSchema} from "@headdeck/shared";
 
 import {Badge} from "@/components/ui/badge";
-import {Button} from "@/components/ui/button";
 import {Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle,} from "@/components/ui/sheet";
 
 import RenameUserDialog from "@/components/users/rename-user-dialog";
@@ -11,7 +10,7 @@ import DeleteUserDialog from "@/components/users/delete-user-dialog";
 
 type Props = {
     user: UserSchema.User | null;
-    nodes: NodeSchema.NodeSummary[];
+    nodes: NodeModel.ManagedNode[];
     onClose: () => void;
 };
 
@@ -26,7 +25,7 @@ function formatDate(value: string) {
 
 export default function UserDetails({user, nodes, onClose}: Props) {
     const userNodes = user
-        ? nodes.filter((node) => node.user.id === user.id)
+        ? nodes.filter((node) => node.user?.id === user.id)
         : [];
 
     return (
@@ -100,24 +99,24 @@ export default function UserDetails({user, nodes, onClose}: Props) {
                                             >
                                                 <div className="flex items-center justify-between gap-3">
                                                     <span className="font-medium">
-                                                        {node.givenName || node.name}
+                                                        {node.name}
                                                     </span>
 
                                                     <Badge
                                                         variant={
-                                                            node.online
+                                                            node.connectedToControl
                                                                 ? "secondary"
                                                                 : "outline"
                                                         }
                                                     >
-                                                        {node.online
+                                                        {node.connectedToControl
                                                             ? "Online"
                                                             : "Offline"}
                                                     </Badge>
                                                 </div>
 
                                                 <div className="mt-2 space-y-1">
-                                                    {node.ipAddresses.map((ip) => (
+                                                    {node.addresses.map((ip) => (
                                                         <p
                                                             key={ip}
                                                             className="break-all font-mono text-xs text-muted-foreground"

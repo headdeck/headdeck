@@ -41,6 +41,8 @@ export default function ExpireApiKeyDialog({
 
         startTransition(async () => {
             const result = await expireApiKeyAction({
+                id: apiKey.id,
+                apiGeneration: apiKey.apiGeneration,
                 prefix: apiKey.prefix,
             });
 

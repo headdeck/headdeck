@@ -1,8 +1,8 @@
 "use client";
 
-import {useEffect, useMemo, useState, useTransition} from "react";
+import {useMemo, useState, useTransition} from "react";
 import {useRouter} from "next/navigation";
-import {Check, ChevronRight, Clock3, KeyRound, Plus, RefreshCw, Search, ShieldCheck, ShieldX} from "lucide-react";
+import {ChevronRight, KeyRound, Plus, RefreshCw, Search, ShieldCheck, ShieldX} from "lucide-react";
 
 import {Badge} from "@/components/ui/badge";
 import {Button} from "@/components/ui/button";
@@ -11,7 +11,7 @@ import {Input} from "@/components/ui/input";
 import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue,} from "@/components/ui/select";
 import {Table, TableBody, TableCell, TableHead, TableHeader, TableRow,} from "@/components/ui/table";
 
-import {type ApiKey, formatDate, isExpired, isNeverExpiring,} from "./api-key-utils";
+import {type ApiKey, formatDate, getStatus, statusLabel,} from "./api-key-utils";
 import ApiKeyDetails from "./api-key-details";
 import CreateApiKeyDialog from "./create-api-key-dialog";
 import CreatedApiKeyDialog from "./created-api-key-dialog";
@@ -29,7 +29,6 @@ export default function ApiKeysPage({apiKeys, currentApiKeyId}: Props) {
     const [selectedId, setSelectedId] = useState<string | null>(null);
     const [createOpen, setCreateOpen] = useState(false);
     const [createdSecret, setCreatedSecret] = useState<string | null>(null);
-    const [now, setNow] = useState(() => Date.now());
     const [isRefreshing, startRefresh] = useTransition();
 
     function handleRefresh() {
@@ -38,45 +37,16 @@ export default function ApiKeysPage({apiKeys, currentApiKeyId}: Props) {
         });
     }
 
-    useEffect(() => {
-        const nextExpiration = apiKeys
-            .filter((key) => !isNeverExpiring(key))
-            .map((key) => new Date(key.expiration).getTime())
-            .filter((expiration) => expiration > Date.now())
-            .sort((a, b) => a - b)[0];
-
-        if (nextExpiration === undefined) return;
-
-        const timeout = setTimeout(() => {
-            setNow(Date.now());
-        }, Math.max(0, nextExpiration - Date.now() + 50));
-
-        return () => clearTimeout(timeout);
-    }, [apiKeys, now]);
-
-    useEffect(() => {
-        function syncTime() {
-            if (document.visibilityState === "visible") {
-                setNow(Date.now());
-            }
-        }
-
-        document.addEventListener("visibilitychange", syncTime);
-
-        return () => {
-            document.removeEventListener("visibilitychange", syncTime);
-        };
-    }, []);
-
     const selected = apiKeys.find(
         (key) => key.id === selectedId,
     ) ?? null;
 
     const activeCount = apiKeys.filter(
-        (key) => !isExpired(key, now),
+        (key) => getStatus(key) === "active",
     ).length;
 
-    const expiredCount = apiKeys.length - activeCount;
+    const expiredCount = apiKeys.filter(key => key.state === "expired").length;
+    const revokedCount = apiKeys.filter(key => key.state === "revoked").length;
 
     const filtered = useMemo(() => {
         const query = search.trim().toLowerCase();
@@ -86,16 +56,13 @@ export default function ApiKeysPage({apiKeys, currentApiKeyId}: Props) {
                 key.prefix.toLowerCase().includes(query) ||
                 key.id.includes(query);
 
-            const expired = isExpired(key, now);
-
             const matchesStatus =
                 status === "all" ||
-                (status === "active" && !expired) ||
-                (status === "expired" && expired);
+                status === getStatus(key);
 
             return matchesSearch && matchesStatus;
         });
-    }, [apiKeys, search, status, now]);
+    }, [apiKeys, search, status]);
 
     function handleChanged() {
         setSelectedId(null);
@@ -136,7 +103,7 @@ export default function ApiKeysPage({apiKeys, currentApiKeyId}: Props) {
                 </div>
             </div>
 
-            <div className="grid gap-3 md:grid-cols-3">
+            <div className="grid gap-3 md:grid-cols-4">
                 <Card>
                     <CardContent className="flex items-center justify-between">
                         <div>
@@ -178,6 +145,11 @@ export default function ApiKeysPage({apiKeys, currentApiKeyId}: Props) {
                         <ShieldX className="size-5 text-muted-foreground"/>
                     </CardContent>
                 </Card>
+                <Card><CardContent className="flex items-center justify-between">
+                    <div><p className="text-sm text-muted-foreground">Revoked Keys</p>
+                    <p className="mt-1 text-2xl font-semibold">{revokedCount}</p></div>
+                    <ShieldX className="size-5 text-muted-foreground"/>
+                </CardContent></Card>
             </div>
 
             <Card>
@@ -208,6 +180,7 @@ export default function ApiKeysPage({apiKeys, currentApiKeyId}: Props) {
                                 <SelectItem value="all">All statuses</SelectItem>
                                 <SelectItem value="active">Active</SelectItem>
                                 <SelectItem value="expired">Expired</SelectItem>
+                                <SelectItem value="revoked">Revoked</SelectItem>
                             </SelectContent>
                         </Select>
                     </div>
@@ -229,9 +202,7 @@ export default function ApiKeysPage({apiKeys, currentApiKeyId}: Props) {
 
                             <TableBody>
                                 {filtered.map((key) => {
-                                    const expired = isExpired(key, now);
-
-                                    return (
+                                                            return (
                                         <TableRow
                                             key={key.id}
                                             className="cursor-pointer"
@@ -257,26 +228,16 @@ export default function ApiKeysPage({apiKeys, currentApiKeyId}: Props) {
 
                                             <TableCell>
                                                 <Badge variant="outline">
-                                                    {expired ? (
-                                                        <>
-                                                            <Clock3 className="size-3"/>
-                                                            Expired
-                                                        </>
-                                                    ) : (
-                                                        <>
-                                                            <Check className="size-3 text-emerald-500"/>
-                                                            Active
-                                                        </>
-                                                    )}
+                                                    {statusLabel(key)}
                                                 </Badge>
                                             </TableCell>
 
                                             <TableCell className="text-muted-foreground">
-                                                {formatDate(key.createdAt)}
+                                                {formatDate(key.created)}
                                             </TableCell>
 
                                             <TableCell className="text-muted-foreground">
-                                                {formatDate(key.expiration)}
+                                                {formatDate(key.expiry)}
                                             </TableCell>
 
                                             <TableCell className="text-right">
@@ -308,11 +269,11 @@ export default function ApiKeysPage({apiKeys, currentApiKeyId}: Props) {
 
             <ApiKeyDetails
                 apiKey={selected}
-                now={now}
                 isCurrentKey={
                     selected !== null &&
                     selected.id === currentApiKeyId
                 }
+                mutationBlocked={currentApiKeyId === null}
                 onClose={() => setSelectedId(null)}
                 onChanged={handleChanged}
             />

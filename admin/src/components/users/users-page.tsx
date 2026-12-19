@@ -4,7 +4,7 @@ import {useMemo, useState, useTransition} from "react";
 import {useRouter} from "next/navigation";
 import {ArrowDown, ArrowUp, ArrowUpDown, ChevronRight, RefreshCw, Search, UserRound, Users} from "lucide-react";
 
-import {NodeSchema, UserSchema} from "@headdeck/shared";
+import {NodeModel, UserSchema} from "@headdeck/shared";
 
 import UserDetails from "@/components/users/user-details";
 import CreateUserDialog from "@/components/users/create-user-dialog";
@@ -15,7 +15,7 @@ import {Card, CardContent} from "@/components/ui/card";
 import {Table, TableBody, TableCell, TableHead, TableHeader, TableRow,} from "@/components/ui/table";
 
 type User = UserSchema.User;
-type Node = NodeSchema.NodeSummary;
+type Node = NodeModel.ManagedNode;
 
 type Props = {
     users: User[];
@@ -54,7 +54,9 @@ export default function UsersPage({users, nodes}: Props) {
     }
 
     const usersWithNodes = new Set(
-        nodes.map((node) => node.user.id),
+        nodes
+            .map((node) => node.user?.id)
+            .filter((id): id is string => id !== undefined)
     ).size;
 
     const totalNodes = nodes.length;
@@ -280,7 +282,7 @@ export default function UsersPage({users, nodes}: Props) {
 
                                         <TableCell className="text-muted-foreground">
                                             <Badge variant="secondary">
-                                                {nodes.filter((node) => node.user.id === user.id).length}
+                                                {nodes.filter((node) => node.user?.id === user.id).length}
                                             </Badge>
                                         </TableCell>
 

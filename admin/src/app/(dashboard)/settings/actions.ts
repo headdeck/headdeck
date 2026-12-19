@@ -1,20 +1,32 @@
 "use server";
 
+import {publicErrorMessage} from "@/lib/api/public-error";
+
 import {testHeadscaleConnection} from "@/lib/api/connection";
+import {type HeadscaleVersionInfo} from "@/lib/api/headscale-version";
 
-export async function testHeadscaleConnectionAction(): Promise<
-    { success: true } | { success: false; error: string }
-> {
+export type ConnectionTestResult =
+    | {
+    success: true;
+    server: HeadscaleVersionInfo;
+}
+    | {
+    success: false;
+    error: string;
+};
+
+export async function testHeadscaleConnectionAction(): Promise<ConnectionTestResult> {
     try {
-        await testHeadscaleConnection();
+        const server = await testHeadscaleConnection();
 
-        return {success: true};
+        return {
+            success: true,
+            server,
+        };
     } catch (error) {
         return {
             success: false,
-            error: error instanceof Error
-                ? error.message
-                : "Unable to connect to Headscale",
+            error: publicErrorMessage(error, "Unable to connect to Headscale. Check the server configuration and connectivity."),
         };
     }
 }

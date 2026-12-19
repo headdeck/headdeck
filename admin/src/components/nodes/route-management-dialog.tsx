@@ -1,8 +1,8 @@
 "use client";
 
-import {useEffect, useState, useTransition} from "react";
+import {useState, useTransition} from "react";
 import {useRouter} from "next/navigation";
-import {NodeSchema, RouteSchema} from "@headdeck/shared";
+import {NodeModel, RouteSchema} from "@headdeck/shared";
 import {Network} from "lucide-react";
 
 import {setApprovedRoutesAction} from "@/app/(dashboard)/routes/actions";
@@ -18,7 +18,7 @@ import {
     DialogTrigger,
 } from "@/components/ui/dialog";
 
-type Node = NodeSchema.NodeSummary;
+type Node = NodeModel.ManagedNode;
 
 type Props = {
     node: Node;
@@ -28,18 +28,18 @@ export default function RouteManagementDialog({node}: Props) {
     const router = useRouter();
 
     const [open, setOpen] = useState(false);
+    const [snapshot, setSnapshot] = useState(node);
+    const target = open ? snapshot : node;
     const [pending, startTransition] = useTransition();
     const [selectedRoutes, setSelectedRoutes] = useState<string[]>([]);
     const [error, setError] = useState<string | null>(null);
 
-    const availableRoutes = node.availableRoutes;
-
-    useEffect(() => {
-        if (!open) return;
-
-        setSelectedRoutes([...node.approvedRoutes]);
-        setError(null);
-    }, [open, node.approvedRoutes]);
+    const availableRoutes = Array.from(
+        new Set([
+            ...target.advertisedRoutes,
+            ...target.enabledRoutes,
+        ]),
+    );
 
     function toggleRoute(route: string, checked: boolean) {
         setSelectedRoutes((current) => {
@@ -54,16 +54,16 @@ export default function RouteManagementDialog({node}: Props) {
     }
 
     const hasChanges =
-        selectedRoutes.length !== node.approvedRoutes.length ||
+        selectedRoutes.length !== target.enabledRoutes.length ||
         selectedRoutes.some(
-            (route) => !node.approvedRoutes.includes(route),
+            (route) => !target.enabledRoutes.includes(route),
         );
 
     function handleSave() {
         if (!hasChanges || pending) return;
 
         const parsed = RouteSchema.SetApprovedRoutesSchema.safeParse({
-            nodeId: node.id,
+            nodeId: target.id,
             routes: selectedRoutes,
         });
 
@@ -76,7 +76,11 @@ export default function RouteManagementDialog({node}: Props) {
         }
 
         startTransition(async () => {
-            const result = await setApprovedRoutesAction(parsed.data);
+            try {
+            const result = await setApprovedRoutesAction(
+                parsed.data,
+                NodeModel.getNodeMutationContext(target),
+            );
 
             if (!result.success) {
                 setError(result.error);
@@ -85,11 +89,22 @@ export default function RouteManagementDialog({node}: Props) {
 
             setOpen(false);
             router.refresh();
+            } catch {
+                setError("Unable to update routes. Please try again.");
+            }
         });
     }
 
     return (
-        <Dialog open={open} onOpenChange={setOpen}>
+        <Dialog open={open} onOpenChange={(nextOpen) => {
+            if (pending) return;
+            if (nextOpen) {
+                setSnapshot(node);
+                setSelectedRoutes([...node.enabledRoutes]);
+                setError(null);
+            }
+            setOpen(nextOpen);
+        }}>
             <DialogTrigger
                 render={
                     <Button variant="outline" size="sm">
@@ -103,15 +118,15 @@ export default function RouteManagementDialog({node}: Props) {
                     <DialogTitle>Manage Routes</DialogTitle>
 
                     <DialogDescription>
-                        Select which advertised routes are approved
-                        for {node.givenName || node.name}.
+                        Select which routes are approved
+                        for {target.name}.
                     </DialogDescription>
                 </DialogHeader>
 
                 <div className="space-y-3 py-2">
                     {availableRoutes.length === 0 ? (
                         <p className="text-sm text-muted-foreground">
-                            This node is not advertising any routes.
+                            This node has no advertised or enabled routes.
                         </p>
                     ) : (
                         availableRoutes.map((route) => {

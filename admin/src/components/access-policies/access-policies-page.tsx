@@ -4,11 +4,13 @@ import {useEffect, useMemo, useState, useTransition} from "react";
 import {useRouter} from "next/navigation";
 import {CheckCircle2, RefreshCw, RotateCcw, Save, TriangleAlert} from "lucide-react";
 
-import {parsePolicyDocument, UserSchema,} from "@headdeck/shared";
+import {parsePolicyDocument, UserSchema, PolicyModel,} from "@headdeck/shared";
 
 import {Badge} from "@/components/ui/badge";
 import {Button} from "@/components/ui/button";
 import {Card, CardContent, CardDescription, CardHeader, CardTitle,} from "@/components/ui/card";
+
+import {validatePolicyAction} from "@/app/(dashboard)/access-policies/actions";
 
 import PolicyOverview from "./policy-overview";
 import PolicyDocumentEditor from "./policy-document-editor";
@@ -17,8 +19,7 @@ import PolicyPublishDialog from "./policy-publish-dialog";
 type User = UserSchema.User;
 
 type Props = {
-    initialPolicy: string;
-    updatedAt: string | null;
+    initialSnapshot: PolicyModel.ManagedPolicy;
     users: User[];
 };
 
@@ -27,17 +28,36 @@ type ValidationResult =
     | { valid: false; error: string };
 
 export default function AccessPoliciesPage({
-                                               initialPolicy,
-                                               updatedAt,
+                                               initialSnapshot,
                                                users,
                                            }: Props) {
-    const [livePolicy, setLivePolicy] = useState(initialPolicy);
-    const [liveUpdatedAt, setLiveUpdatedAt] = useState(updatedAt);
+    const [snapshot, setSnapshot] = useState(initialSnapshot);
+    const livePolicy = snapshot.policy;
+    const liveUpdatedAt = snapshot.updated;
+    const readOnly = snapshot.apiGeneration === "native" && snapshot.mode !== "database";
 
-    const [draft, setDraft] = useState(initialPolicy);
+    const [draft, setDraft] = useState(initialSnapshot.policy);
     const [publishOpen, setPublishOpen] = useState(false);
     const router = useRouter();
     const [isRefreshing, startRefresh] = useTransition();
+
+    const [isValidating, startValidation] = useTransition();
+    const [serverValidation, setServerValidation] = useState<{draft: string; snapshot: PolicyModel.ManagedPolicy; success: boolean; message: string} | null>(null);
+    const currentValidation = serverValidation?.draft === draft && serverValidation.snapshot === snapshot ? serverValidation : null;
+
+    function handleValidate() {
+        const submittedDraft = draft;
+        const submittedSnapshot = snapshot;
+        setServerValidation(null);
+        startValidation(async () => {
+            try {
+                const result = await validatePolicyAction({apiGeneration: submittedSnapshot.apiGeneration, draft: submittedDraft});
+                setServerValidation({draft: submittedDraft, snapshot: submittedSnapshot, success: result.success, message: result.success ? "Headscale accepted the policy during validation. Nothing was published." : result.error});
+            } catch {
+                setServerValidation({draft: submittedDraft, snapshot: submittedSnapshot, success: false, message: "Unable to validate policy. Try again."});
+            }
+        });
+    }
 
     function handleRefresh() {
         if (changed) return;
@@ -50,12 +70,13 @@ export default function AccessPoliciesPage({
     const changed = draft !== livePolicy;
 
     useEffect(() => {
-        if (changed) return;
+        if (changed || publishOpen) return;
 
-        setLivePolicy(initialPolicy);
-        setLiveUpdatedAt(updatedAt);
-        setDraft(initialPolicy);
-    }, [initialPolicy, updatedAt, changed]);
+        setSnapshot(initialSnapshot);
+        setDraft(initialSnapshot.policy);
+        // Only synchronize when the server supplies a new snapshot.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [initialSnapshot]);
 
     const validation = useMemo<ValidationResult>(() => {
         try {
@@ -78,12 +99,10 @@ export default function AccessPoliciesPage({
     }
 
     function handlePublished(
-        policy: string,
-        newUpdatedAt: string | null,
+        published: PolicyModel.ManagedPolicy,
     ) {
-        setLivePolicy(policy);
-        setLiveUpdatedAt(newUpdatedAt);
-        setDraft(policy);
+        setSnapshot(published);
+        setDraft(published.policy);
         setPublishOpen(false);
     }
 
@@ -134,6 +153,7 @@ export default function AccessPoliciesPage({
                 </CardHeader>
 
                 <CardContent className="space-y-4">
+                    {readOnly && <p className="text-sm text-muted-foreground">This policy is read-only through the API. Drafts can be edited and validated, but cannot be published.</p>}
                     <PolicyDocumentEditor
                         value={draft}
                         onChange={setDraft}
@@ -165,6 +185,11 @@ export default function AccessPoliciesPage({
                         </div>
                     </div>
 
+                    {currentValidation && (
+                        <div role="status" className={`whitespace-pre-wrap rounded-md border p-3 text-sm ${currentValidation.success ? "text-emerald-600" : "text-destructive"}`}>
+                            {currentValidation.message}
+                        </div>
+                    )}
                     <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
                         <Button
                             variant="outline"
@@ -175,8 +200,12 @@ export default function AccessPoliciesPage({
                             Reset Draft
                         </Button>
 
+                        <Button variant="outline" disabled={isValidating || isRefreshing || publishOpen} onClick={handleValidate}>
+                            <CheckCircle2 className="size-4"/>
+                            {isValidating ? "Validating..." : "Validate Policy"}
+                        </Button>
                         <Button
-                            disabled={!changed || !validation.valid}
+                            disabled={isValidating || readOnly || !changed || !validation.valid}
                             onClick={() => setPublishOpen(true)}
                         >
                             <Save className="size-4"/>
@@ -189,7 +218,7 @@ export default function AccessPoliciesPage({
             <PolicyPublishDialog
                 open={publishOpen}
                 onOpenChange={setPublishOpen}
-                originalPolicy={livePolicy}
+                context={PolicyModel.getPolicyMutationContext(snapshot)}
                 draft={draft}
                 onPublished={handlePublished}
             />

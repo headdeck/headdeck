@@ -1,9 +1,13 @@
 "use server";
 
+import {PublicError, publicErrorMessage} from "@/lib/api/public-error";
+
+import {z} from "zod";
+import {revokeApiKey} from "@/lib/api/v2/api-keys";
 import {revalidatePath} from "next/cache";
 import {ApiKeySchema} from "@headdeck/shared";
-import {createApiKey, deleteApiKey, expireApiKey,} from "@/lib/api/api-keys";
-import {assertNotCurrentApiKey} from "@/lib/api/api-key-protection";
+import {createManagedApiKey, deleteApiKey, expireApiKey,} from "@/lib/api/api-keys";
+import {assertNotCurrentManagedApiKey} from "@/lib/api/api-key-protection";
 
 type ActionResult =
     | { success: true }
@@ -14,9 +18,7 @@ type CreateResult =
     | { success: false; error: string };
 
 function errorMessage(error: unknown): string {
-    return error instanceof Error
-        ? error.message
-        : "An unexpected error occurred.";
+    return publicErrorMessage(error, "API key operation failed. Refresh and check the key status before retrying.");
 }
 
 export async function createApiKeyAction(
@@ -32,7 +34,7 @@ export async function createApiKeyAction(
     }
 
     try {
-        const result = await createApiKey(parsed.data);
+        const result = await createManagedApiKey(parsed.data);
 
         revalidatePath("/api-keys");
 
@@ -48,60 +50,42 @@ export async function createApiKeyAction(
     }
 }
 
-export async function expireApiKeyAction(
-    input: ApiKeySchema.ExpireApiKey,
-): Promise<ActionResult> {
-    const parsed = ApiKeySchema.ExpireApiKeySchema.safeParse(input);
+const MutationSchema = z.object({
+    id: z.string().regex(/^\d+$/),
+    apiGeneration: z.enum(["legacy", "native"]),
+    prefix: z.string().min(1),
+});
+type Mutation = z.infer<typeof MutationSchema>;
 
-    if (!parsed.success) {
-        return {
-            success: false,
-            error: "Invalid API key identifier.",
-        };
-    }
-
+async function mutate(input: Mutation, operation: "expire" | "delete"): Promise<ActionResult> {
     try {
-        await assertNotCurrentApiKey(parsed.data.prefix);
-        await expireApiKey(parsed.data);
-
+        const data = MutationSchema.parse(input);
+        const target = await assertNotCurrentManagedApiKey(data.id);
+        if (target.apiGeneration !== data.apiGeneration || target.prefix !== data.prefix) {
+            throw new PublicError("API key information changed. Refresh and try again.");
+        }
+        if (target.apiGeneration === "native") {
+            if (operation !== "delete" || target.state !== "valid") {
+                throw new PublicError("Only valid native API keys can be revoked here.");
+            }
+            await revokeApiKey(target.id);
+        } else if (operation === "expire") {
+            if (target.state !== "valid") throw new PublicError("API key is not active.");
+            await expireApiKey({prefix: target.prefix});
+        } else {
+            await deleteApiKey({prefix: target.prefix});
+        }
         revalidatePath("/api-keys");
-
         return {success: true};
     } catch (error) {
-        return {
-            success: false,
-            error: error instanceof Error
-                ? error.message
-                : "Failed to expire API key",
-        };
+        return {success: false, error: errorMessage(error)};
     }
 }
 
-export async function deleteApiKeyAction(
-    input: ApiKeySchema.DeleteApiKey,
-): Promise<ActionResult> {
-    const parsed = ApiKeySchema.DeleteApiKeySchema.safeParse(input);
+export async function expireApiKeyAction(input: Mutation): Promise<ActionResult> {
+    return mutate(input, "expire");
+}
 
-    if (!parsed.success) {
-        return {
-            success: false,
-            error: "Invalid API key prefix.",
-        };
-    }
-
-    try {
-        await assertNotCurrentApiKey(parsed.data.prefix);
-        await deleteApiKey(parsed.data);
-
-        revalidatePath("/api-keys");
-
-        return {success: true};
-    } catch (error) {
-        return {
-            success: false,
-            error: error instanceof Error
-                ? error.message
-                : "Failed to delete API key",
-        };
-    }
+export async function deleteApiKeyAction(input: Mutation): Promise<ActionResult> {
+    return mutate(input, "delete");
 }

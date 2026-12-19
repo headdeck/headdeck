@@ -3,7 +3,7 @@
 import {useState} from "react";
 import {Clock3, Loader2} from "lucide-react";
 
-import {PreAuthKeySchema} from "@headdeck/shared";
+import {AuthKeyModel} from "@headdeck/shared";
 
 import {expirePreAuthKeyAction} from "@/app/(dashboard)/preauth-keys/actions";
 
@@ -18,7 +18,7 @@ import {
 } from "@/components/ui/dialog";
 
 type Props = {
-    keyData: PreAuthKeySchema.PreAuthKey;
+    keyData: AuthKeyModel.ManagedAuthKey;
     onSuccess: (expiredKeyId: string) => void;
 };
 
@@ -39,6 +39,7 @@ export default function ExpirePreAuthKeyDialog({
         try {
             const result = await expirePreAuthKeyAction({
                 id: keyData.id,
+                apiGeneration: keyData.apiGeneration,
             });
 
             if (!result.success) {
@@ -99,7 +100,7 @@ export default function ExpirePreAuthKeyDialog({
                             </p>
 
                             <p className="mt-1 break-all font-mono">
-                                {keyData.key}
+                                {keyData.prefix ?? "Not available"}
                             </p>
                         </div>
 

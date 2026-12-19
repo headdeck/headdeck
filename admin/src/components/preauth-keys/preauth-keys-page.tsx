@@ -1,10 +1,10 @@
 "use client";
 
-import {useEffect, useMemo, useRef, useState, useTransition} from "react";
+import {useMemo, useState, useTransition} from "react";
 import {Check, ChevronRight, Clock3, KeyRound, Plus, RefreshCw, Search, ShieldCheck, XCircle} from "lucide-react";
 import {useRouter} from "next/navigation";
 
-import {PreAuthKeySchema, UserSchema} from "@headdeck/shared";
+import {AuthKeyModel, UserSchema, VersionSchema} from "@headdeck/shared";
 
 import CreatePreAuthKeyDialog from "@/components/preauth-keys/create-preauth-key-dialog";
 import PreAuthKeyDetails from "@/components/preauth-keys/preauth-key-details";
@@ -16,29 +16,23 @@ import {Card, CardContent} from "@/components/ui/card";
 import {Input} from "@/components/ui/input";
 import {Table, TableBody, TableCell, TableHead, TableHeader, TableRow,} from "@/components/ui/table";
 
-type PreAuthKey = PreAuthKeySchema.PreAuthKey;
+type PreAuthKey = AuthKeyModel.ManagedAuthKey;
 
 type Props = {
     keys: PreAuthKey[];
+    apiGeneration: VersionSchema.ApiGeneration;
     users: UserSchema.User[];
     availableTags: string[];
 };
 
-type KeyStatus = "active" | "used" | "expired";
+type KeyStatus = string;
 
 function getStatus(key: PreAuthKey): KeyStatus {
-    if (new Date(key.expiration).getTime() <= Date.now()) {
-        return "expired";
-    }
-
-    if (!key.reusable && key.used) {
-        return "used";
-    }
-
-    return "active";
+    return key.state === "valid" ? "active" : key.state;
 }
 
-function formatDate(value: string) {
+function formatDate(value: string | null) {
+    if (!value || !Number.isFinite(Date.parse(value))) return "—";
     return new Intl.DateTimeFormat("en", {
         year: "numeric",
         month: "short",
@@ -51,7 +45,7 @@ function formatDate(value: string) {
 }
 
 function getUserName(key: PreAuthKey): string {
-    return key.user?.name ?? "Unknown";
+    return key.user?.name ?? (key.tags.join(", ") || "Unknown");
 }
 
 function StatusBadge({status}: { status: KeyStatus }) {
@@ -76,19 +70,17 @@ function StatusBadge({status}: { status: KeyStatus }) {
     return (
         <Badge variant="outline">
             <XCircle className="size-3"/>
-            Expired
+            {status === "expired" ? "Expired" : status === "revoked" ? "Revoked" : status}
         </Badge>
     );
 }
 
-export default function PreAuthKeysPage({keys: serverKeys, availableTags, users}: Props) {
+export default function PreAuthKeysPage({keys, availableTags, users, apiGeneration}: Props) {
     const router = useRouter();
     const [search, setSearch] = useState("");
     const [status, setStatus] = useState("all");
     const [selectedId, setSelectedId] = useState<string | null>(null);
     const [createOpen, setCreateOpen] = useState(false);
-    const [keys, setKeys] = useState(serverKeys);
-    const deletedKeyIds = useRef(new Set<string>());
     const [isRefreshing, startRefresh] = useTransition();
 
     function handleRefresh() {
@@ -97,79 +89,9 @@ export default function PreAuthKeysPage({keys: serverKeys, availableTags, users}
         });
     }
 
-    useEffect(() => {
-        setKeys((current) => {
-            const currentById = new Map(
-                current.map((key) => [key.id, key]),
-            );
-
-            return serverKeys
-                .filter((serverKey) => !deletedKeyIds.current.has(serverKey.id))
-                .map((serverKey) => {
-                    const localKey = currentById.get(serverKey.id);
-
-                    if (
-                        localKey &&
-                        new Date(localKey.expiration).getTime() <
-                        new Date(serverKey.expiration).getTime()
-                    ) {
-                        return {
-                            ...serverKey,
-                            expiration: localKey.expiration,
-                        };
-                    }
-
-                    return serverKey;
-                });
-        });
-    }, [serverKeys]);
-
-    function handleKeyUpdated(expiredKeyId: string) {
-        setKeys((current) =>
-            current.map((key) =>
-                key.id === expiredKeyId
-                    ? {
-                        ...key,
-                        expiration: new Date().toISOString(),
-                    }
-                    : key,
-            ),
-        );
-
-        setSelectedId(null);
-        router.refresh();
-    }
-
-    function handleKeyDeleted(deletedKeyId: string) {
-        deletedKeyIds.current.add(deletedKeyId);
-
-        setKeys((current) =>
-            current.filter((key) => key.id !== deletedKeyId),
-        );
-
-        setSelectedId(null);
-        router.refresh();
-    }
-
-    function handleExpiredKeysDeleted(ids: string[]) {
-        if (ids.length === 0) {
-            router.refresh();
-            return;
-        }
-
-        const deleted = new Set(ids);
-
-        for (const id of ids) {
-            deletedKeyIds.current.add(id);
-        }
-
-        setKeys((current) =>
-            current.filter((key) => !deleted.has(key.id)),
-        );
-
-        setSelectedId(null);
-        router.refresh();
-    }
+    function handleKeyUpdated(_id: string) { setSelectedId(null); router.refresh(); }
+    function handleKeyDeleted(_id: string) { setSelectedId(null); router.refresh(); }
+    function handleExpiredKeysDeleted(_ids: string[]) { setSelectedId(null); router.refresh(); }
 
     const filteredKeys = useMemo(() => {
         const query = search.trim().toLowerCase();
@@ -177,9 +99,9 @@ export default function PreAuthKeysPage({keys: serverKeys, availableTags, users}
         return keys.filter((key) => {
             const matchesSearch = [
                 key.id,
-                key.key,
+                key.prefix ?? "",
                 getUserName(key),
-                ...key.aclTags,
+                ...key.tags,
             ].some((value) =>
                 value.toLowerCase().includes(query),
             );
@@ -225,10 +147,10 @@ export default function PreAuthKeysPage({keys: serverKeys, availableTags, users}
                         {isRefreshing ? "Refreshing..." : "Refresh"}
                     </Button>
 
-                    <DeleteExpiredPreAuthKeysDialog
+                    {apiGeneration === "legacy" && <DeleteExpiredPreAuthKeysDialog
                         expiredCount={expiredCount}
                         onComplete={handleExpiredKeysDeleted}
-                    />
+                    />}
 
                     <Button onClick={() => setCreateOpen(true)}>
                         <Plus className="size-4"/>
@@ -313,6 +235,7 @@ export default function PreAuthKeysPage({keys: serverKeys, availableTags, users}
                                 <option value="active">Active</option>
                                 <option value="used">Used</option>
                                 <option value="expired">Expired</option>
+                                {apiGeneration === "native" && <option value="revoked">Revoked</option>}
                             </select>
                         </label>
                     </div>
@@ -322,8 +245,8 @@ export default function PreAuthKeysPage({keys: serverKeys, availableTags, users}
                             <TableHeader>
                                 <TableRow>
                                     <TableHead>Key ID</TableHead>
-                                    <TableHead>Key</TableHead>
-                                    <TableHead>User</TableHead>
+                                    <TableHead>Prefix</TableHead>
+                                    <TableHead>Owner</TableHead>
                                     <TableHead>Type</TableHead>
                                     <TableHead>Status</TableHead>
                                     <TableHead>Ephemeral</TableHead>
@@ -349,7 +272,7 @@ export default function PreAuthKeysPage({keys: serverKeys, availableTags, users}
 
                                         <TableCell>
                                             <span className="font-mono text-xs">
-                                                {key.key}
+                                                {key.prefix ?? ""}
                                             </span>
                                         </TableCell>
 
@@ -374,7 +297,7 @@ export default function PreAuthKeysPage({keys: serverKeys, availableTags, users}
                                         </TableCell>
 
                                         <TableCell className="text-muted-foreground">
-                                            {formatDate(key.expiration)}
+                                            {formatDate(key.expiry)}
                                         </TableCell>
 
                                         <TableCell className="text-right">
@@ -426,6 +349,7 @@ export default function PreAuthKeysPage({keys: serverKeys, availableTags, users}
                 onOpenChange={setCreateOpen}
                 users={users}
                 availableTags={availableTags}
+                apiGeneration={apiGeneration}
             />
         </div>
     );

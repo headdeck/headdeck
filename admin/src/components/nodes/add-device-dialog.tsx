@@ -6,8 +6,8 @@ import {useRouter} from "next/navigation";
 
 import {UserSchema} from "@headdeck/shared";
 
-import {registerNodeAction} from "@/app/(dashboard)/nodes/actions";
-import {createPreAuthKeyAction} from "@/app/(dashboard)/preauth-keys/actions";
+import {registerManualDeviceAction} from "@/app/(dashboard)/register/[authId]/actions";
+import {createDeviceAuthKeyAction} from "@/app/(dashboard)/preauth-keys/actions";
 
 import {Button} from "@/components/ui/button";
 import {
@@ -50,6 +50,8 @@ export default function AddDeviceDialog({
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [success, setSuccess] = useState(false);
+    const [registrationAttempted, setRegistrationAttempted] = useState(false);
+    const [pendingApproval, setPendingApproval] = useState(false);
     const [copied, setCopied] = useState<string | null>(null);
 
     const loginCommand = [
@@ -65,6 +67,8 @@ export default function AddDeviceDialog({
         setMethod("interactive");
         setAuthId("");
         setGeneratedKey(null);
+        setRegistrationAttempted(false);
+        setPendingApproval(false);
         setError(null);
         setSuccess(false);
         setCopied(null);
@@ -102,7 +106,7 @@ export default function AddDeviceDialog({
     async function handleRegister(event: SubmitEvent) {
         event.preventDefault();
 
-        if (loading || success) return;
+        if (loading || success || registrationAttempted) return;
 
         if (!user || !authId.trim()) {
             setError("Select a user and enter the authentication ID.");
@@ -120,9 +124,10 @@ export default function AddDeviceDialog({
                 return;
             }
 
-            const result = await registerNodeAction({
-                user: selectedUser.name,
-                authId: authId.trim(),
+            setRegistrationAttempted(true);
+            const result = await registerManualDeviceAction({
+                userId: selectedUser.id,
+                id: authId.trim(),
             });
 
             if (!result.success) {
@@ -130,6 +135,7 @@ export default function AddDeviceDialog({
                 return;
             }
 
+            setPendingApproval(result.approved === false);
             setSuccess(true);
             router.refresh();
         } catch (error) {
@@ -155,17 +161,7 @@ export default function AddDeviceDialog({
         setError(null);
 
         try {
-            const expiration = new Date(
-                Date.now() + 60 * 60 * 1000,
-            ).toISOString();
-
-            const result = await createPreAuthKeyAction({
-                user,
-                reusable: false,
-                ephemeral: false,
-                expiration,
-                aclTags: [],
-            });
+            const result = await createDeviceAuthKeyAction(user);
 
             if (!result.success) {
                 setError(result.error);
@@ -253,7 +249,7 @@ export default function AddDeviceDialog({
                             id="device-user"
                             value={user}
                             onChange={(event) => setUser(event.target.value)}
-                            disabled={loading || !!generatedKey || success}
+                            disabled={loading || !!generatedKey || success || registrationAttempted}
                             className="h-9 w-full rounded-md border bg-background px-3 text-sm"
                         >
                             <option value="">Select a user</option>
@@ -274,7 +270,7 @@ export default function AddDeviceDialog({
                                 type="radio"
                                 name="device-registration-method"
                                 checked={method === "interactive"}
-                                disabled={loading || !!generatedKey || success}
+                                disabled={loading || !!generatedKey || success || registrationAttempted}
                                 onChange={() => changeMethod("interactive")}
                                 className="mt-1 size-4 accent-primary"
                             />
@@ -294,7 +290,7 @@ export default function AddDeviceDialog({
                                 type="radio"
                                 name="device-registration-method"
                                 checked={method === "preauth"}
-                                disabled={loading || !!generatedKey || success}
+                                disabled={loading || !!generatedKey || success || registrationAttempted}
                                 onChange={() => changeMethod("preauth")}
                                 className="mt-1 size-4 accent-primary"
                             />
@@ -362,7 +358,7 @@ export default function AddDeviceDialog({
                                 value={authId}
                                 onChange={(event) => setAuthId(event.target.value)}
                                 placeholder="Authentication ID"
-                                disabled={loading || success}
+                                disabled={loading || success || registrationAttempted}
                                 required
                             />
                         </form>
@@ -388,13 +384,16 @@ export default function AddDeviceDialog({
 
                     {success && (
                         <p role="status" className="text-sm text-emerald-600">
-                            Device registered successfully.
+                            {pendingApproval
+                                ? "Device registered. Approval is still required."
+                                : "Device registered successfully."}
                         </p>
                     )}
 
                     {error && (
                         <p role="alert" className="text-sm text-destructive">
                             {error}
+                            {registrationAttempted && " Check the device status before reopening this dialog to try again."}
                         </p>
                     )}
                 </div>
@@ -419,7 +418,7 @@ export default function AddDeviceDialog({
                         <Button
                             type="submit"
                             form="register-device-form"
-                            disabled={loading || !user || !authId.trim()}
+                            disabled={loading || registrationAttempted || !user || !authId.trim()}
                         >
                             {loading && <Loader2 className="size-4 animate-spin"/>}
                             {loading ? "Registering..." : "Register Device"}

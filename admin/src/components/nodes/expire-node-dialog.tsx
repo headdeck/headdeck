@@ -4,7 +4,7 @@ import {type SubmitEvent, useState} from "react";
 import {useRouter} from "next/navigation";
 import {LoaderCircle} from "lucide-react";
 
-import {NodeSchema} from "@headdeck/shared";
+import {NodeModel} from "@headdeck/shared";
 
 import {expireNodeAction} from "@/app/(dashboard)/nodes/actions";
 import {Button} from "@/components/ui/button";
@@ -21,7 +21,7 @@ import {Input} from "@/components/ui/input";
 import {Label} from "@/components/ui/label";
 
 type Props = {
-    node: NodeSchema.NodeSummary;
+    node: NodeModel.ManagedNode;
     onSuccess: () => void;
 };
 
@@ -29,11 +29,13 @@ export default function ExpireNodeDialog({node, onSuccess}: Props) {
     const router = useRouter();
 
     const [open, setOpen] = useState(false);
+    const [snapshot, setSnapshot] = useState(node);
+    const target = open ? snapshot : node;
     const [confirmation, setConfirmation] = useState("");
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
-    const nodeName = node.givenName || node.name;
+    const nodeName = target.name;
     const confirmed = confirmation === nodeName;
 
     async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
@@ -45,7 +47,10 @@ export default function ExpireNodeDialog({node, onSuccess}: Props) {
         setError(null);
 
         try {
-            const result = await expireNodeAction({id: node.id});
+            const result = await expireNodeAction(
+                {id: target.id},
+                NodeModel.getNodeMutationContext(target),
+            );
 
             if (!result.success) {
                 setError(result.error);
@@ -56,7 +61,7 @@ export default function ExpireNodeDialog({node, onSuccess}: Props) {
             onSuccess();
             router.refresh();
         } catch {
-            setError("Unable to expire node. Please try again.");
+            setError("Unable to expire target. Please try again.");
         } finally {
             setLoading(false);
         }
@@ -68,6 +73,7 @@ export default function ExpireNodeDialog({node, onSuccess}: Props) {
             onOpenChange={(nextOpen) => {
                 if (loading) return;
 
+                if (nextOpen) setSnapshot(node);
                 setOpen(nextOpen);
                 setConfirmation("");
                 setError(null);

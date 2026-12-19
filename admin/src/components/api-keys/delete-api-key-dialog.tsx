@@ -30,6 +30,8 @@ export default function DeleteApiKeyDialog({
     const [error, setError] = useState<string | null>(null);
     const [pending, startTransition] = useTransition();
 
+    const native = apiKey?.apiGeneration === "native";
+
     function close() {
         if (pending) return;
         setConfirmation("");
@@ -44,6 +46,8 @@ export default function DeleteApiKeyDialog({
 
         startTransition(async () => {
             const result = await deleteApiKeyAction({
+                id: apiKey.id,
+                apiGeneration: apiKey.apiGeneration,
                 prefix: apiKey.prefix,
             });
 
@@ -67,10 +71,9 @@ export default function DeleteApiKeyDialog({
         >
             <DialogContent>
                 <DialogHeader>
-                    <DialogTitle>Delete API Key</DialogTitle>
+                    <DialogTitle>{native ? "Revoke API Key" : "Delete API Key"}</DialogTitle>
                     <DialogDescription>
-                        Permanently remove this API key from
-                        Headscale. This action cannot be undone.
+                        {native ? "Immediately revoke access. The record remains until Headscale removes it." : "Permanently remove this API key from Headscale."} This action cannot be undone.
                     </DialogDescription>
                 </DialogHeader>
 
@@ -125,7 +128,7 @@ export default function DeleteApiKeyDialog({
                         onClick={remove}
                     >
                         <Trash2 className="size-4"/>
-                        {pending ? "Deleting..." : "Delete API Key"}
+                        {native ? (pending ? "Revoking..." : "Revoke API Key") : (pending ? "Deleting..." : "Delete API Key")}
                     </Button>
                 </DialogFooter>
             </DialogContent>

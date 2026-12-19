@@ -1,44 +1,38 @@
 import {Wifi, WifiOff, X} from "lucide-react";
 import {Badge} from "@/components/ui/badge";
+import type {NodeModel} from "@headdeck/shared";
 
+type NodeStatusInput = Pick<NodeModel.ManagedNode, "expired" | "connectedToControl">;
 export type NodeStatus = "online" | "offline" | "expired";
 
-export function getNodeStatus(node: {
-    online: boolean;
-    expiry: string | null;
-}): NodeStatus {
-    if (node.expiry !== null) {
-        const expiryTime = Date.parse(node.expiry);
-
-        if (Number.isFinite(expiryTime) && expiryTime <= Date.now()) {
-            return "expired";
-        }
+export function getNodeStatus(
+    node: NodeStatusInput,
+): NodeStatus {
+    if (node.expired) {
+        return "expired";
     }
 
-    return node.online ? "online" : "offline";
+    return node.connectedToControl
+        ? "online"
+        : "offline";
 }
 
-export function getNodeStatusBadge(node: {
-    online: boolean;
-    expiry: string | null;
-}) {
-    if (node.expiry !== null) {
-        const expiryTime = Date.parse(node.expiry);
+export function getNodeStatusBadge(node: NodeStatusInput) {
+    const status = getNodeStatus(node);
 
-        if (Number.isFinite(expiryTime) && expiryTime <= Date.now()) {
-            return <Badge variant={"destructive"}>
-                <X className="size-3"/>
-                Expired
-            </Badge>;
-        }
+    if (status === "expired") {
+        return <Badge variant="destructive">
+            <X className="size-3"/>
+            Expired
+        </Badge>;
     }
 
-    return <Badge variant={node.online ? "secondary" : "outline"}>
-        {node.online ? (
+    return <Badge variant={status === "online" ? "secondary" : "outline"}>
+        {status === "online" ? (
             <Wifi className="size-3 text-emerald-500"/>
         ) : (
             <WifiOff className="size-3"/>
         )}
-        {node.online ? "Online" : "Offline"}
+        {status === "online" ? "Online" : "Offline"}
     </Badge>;
 }

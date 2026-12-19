@@ -6,13 +6,13 @@ import {Badge} from "@/components/ui/badge";
 import {Button} from "@/components/ui/button";
 import {Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle,} from "@/components/ui/sheet";
 import type {ApiKey} from "./api-key-utils";
-import {formatDate, isExpired} from "./api-key-utils";
+import {formatDate, statusLabel} from "./api-key-utils";
 import ExpireApiKeyDialog from "./expire-api-key-dialog";
 import DeleteApiKeyDialog from "./delete-api-key-dialog";
 
 type Props = {
     apiKey: ApiKey | null;
-    now: number;
+    mutationBlocked: boolean;
     isCurrentKey: boolean;
     onClose: () => void;
     onChanged: () => void;
@@ -23,14 +23,13 @@ export default function ApiKeyDetails({
                                           onClose,
                                           isCurrentKey,
                                           onChanged,
-                                          now
+                                          mutationBlocked
                                       }: Props) {
     const [expireOpen, setExpireOpen] = useState(false);
     const [deleteOpen, setDeleteOpen] = useState(false);
 
-    const expired = apiKey
-        ? isExpired(apiKey, now)
-        : false;
+    const [snapshot, setSnapshot] = useState<ApiKey | null>(null);
+    const blocked = mutationBlocked || isCurrentKey;
 
     function success() {
         setExpireOpen(false);
@@ -60,7 +59,7 @@ export default function ApiKeyDetails({
                                 </SheetDescription>
                                 <div className="pt-2">
                                     <Badge variant="outline">
-                                        {expired ? "Expired" : "Active"}
+                                        {statusLabel(apiKey)}
                                     </Badge>
                                 </div>
                             </SheetHeader>
@@ -81,11 +80,13 @@ export default function ApiKeyDetails({
                                         </span>
 
                                         <span className="text-muted-foreground">Created</span>
-                                        <span>{formatDate(apiKey.createdAt)}</span>
+                                        <span>{formatDate(apiKey.created)}</span>
 
                                         <span className="text-muted-foreground">Expires</span>
-                                        <span>{formatDate(apiKey.expiration)}</span>
+                                        <span>{formatDate(apiKey.expiry)}</span>
 
+                                        <span className="text-muted-foreground">Owner</span>
+                                        <span>{apiKey.owner?.loginName ?? "—"}</span>
                                         <span className="text-muted-foreground">Last Seen</span>
                                         <span>{formatDate(apiKey.lastSeen)}</span>
                                     </div>
@@ -107,26 +108,27 @@ export default function ApiKeyDetails({
                                         Management Actions
                                     </h3>
 
-                                    <Button
+                                    {apiKey.apiGeneration === "legacy" && <Button
                                         variant="destructive"
                                         className="w-full"
-                                        disabled={expired || isCurrentKey}
-                                        onClick={() => setExpireOpen(true)}
+                                        disabled={blocked || apiKey.state !== "valid"}
+                                        onClick={() => {setSnapshot(apiKey); setExpireOpen(true);}}
                                     >
                                         <Clock3 className="size-4"/>
                                         Expire API Key
-                                    </Button>
+                                    </Button>}
 
                                     <Button
                                         variant="outline"
                                         className="w-full text-destructive"
-                                        disabled={isCurrentKey}
-                                        onClick={() => setDeleteOpen(true)}
+                                        disabled={blocked || (apiKey.apiGeneration === "native" && apiKey.state !== "valid")}
+                                        onClick={() => {setSnapshot(apiKey); setDeleteOpen(true);}}
                                     >
                                         <Trash2 className="size-4"/>
-                                        Delete API Key
+                                        {apiKey.apiGeneration === "native" ? "Revoke API Key" : "Delete API Key"}
                                     </Button>
 
+                                    {mutationBlocked && <p className="text-xs text-muted-foreground">Current credential could not be identified. Modifications are blocked.</p>}
                                     {isCurrentKey && (
                                         <p className="text-xs text-muted-foreground">
                                             This API key is used by your current session.
@@ -142,13 +144,13 @@ export default function ApiKeyDetails({
             </Sheet>
 
             <ExpireApiKeyDialog
-                apiKey={expireOpen ? apiKey : null}
+                apiKey={expireOpen ? snapshot : null}
                 onClose={() => setExpireOpen(false)}
                 onSuccess={success}
             />
 
             <DeleteApiKeyDialog
-                apiKey={deleteOpen ? apiKey : null}
+                apiKey={deleteOpen ? snapshot : null}
                 onClose={() => setDeleteOpen(false)}
                 onSuccess={success}
             />

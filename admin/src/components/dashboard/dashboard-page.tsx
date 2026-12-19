@@ -1,14 +1,14 @@
 import Link from "next/link";
 import {Activity, ArrowRight, CheckCircle2, Clock3, Network, Route, Users, Wifi, WifiOff,} from "lucide-react";
 
-import {NodeSchema, UserSchema} from "@headdeck/shared";
+import {NodeModel, UserSchema} from "@headdeck/shared";
 
 import {Card, CardContent, CardDescription, CardHeader, CardTitle,} from "@/components/ui/card";
 import {Badge} from "@/components/ui/badge";
 import {Table, TableBody, TableCell, TableHead, TableHeader, TableRow,} from "@/components/ui/table";
 
 type Props = {
-    nodes: NodeSchema.Node[];
+    nodes: NodeModel.ManagedNode[];
     users: UserSchema.User[];
     basePath: string;
 };
@@ -22,25 +22,25 @@ function formatDate(value: string): string {
     }).format(new Date(value));
 }
 
-function getNodeName(node: NodeSchema.Node): string {
-    return node.givenName || node.name;
+function getNodeName(node: NodeModel.ManagedNode): string {
+    return node.name;
 }
 
-function getNodeIPv4(node: NodeSchema.Node): string {
-    return node.ipAddresses.find((address) =>
-        address.includes("."),
-    ) ?? node.ipAddresses[0] ?? "—";
+function getNodeIPv4(node: NodeModel.ManagedNode): string {
+    return node.addresses.find((address) =>
+        !address.includes(":"),
+    ) ?? node.addresses[0] ?? "—";
 }
 
 export default function OverviewPage({nodes, users, basePath}: Props) {
     const withBasePath = (path: string) => `${basePath}${path}`;
 
     const totalNodes = nodes.length;
-    const onlineNodes = nodes.filter((node) => node.online).length;
+    const onlineNodes = nodes.filter((node) => node.connectedToControl).length;
     const offlineNodes = totalNodes - onlineNodes;
 
     const approvedRoutes = nodes.reduce(
-        (total, node) => total + node.approvedRoutes.length,
+        (total, node) => total + node.enabledRoutes.length,
         0,
     );
 
@@ -52,8 +52,8 @@ export default function OverviewPage({nodes, users, basePath}: Props) {
     const recentNodes = [...nodes]
         .sort(
             (a, b) =>
-                new Date(b.createdAt).getTime() -
-                new Date(a.createdAt).getTime(),
+                new Date(b.created).getTime() -
+                new Date(a.created).getTime(),
         )
         .slice(0, 5);
 
@@ -299,7 +299,9 @@ export default function OverviewPage({nodes, users, basePath}: Props) {
                                         </TableCell>
 
                                         <TableCell>
-                                            {node.user?.name ?? "Unknown"}
+                                            {node.apiGeneration === "native" && node.tags.length > 0
+                                                ? node.tags.join(", ")
+                                                : node.user?.loginName || "Unknown"}
                                         </TableCell>
 
                                         <TableCell className="font-mono text-xs">
@@ -309,24 +311,24 @@ export default function OverviewPage({nodes, users, basePath}: Props) {
                                         <TableCell>
                                             <Badge
                                                 variant={
-                                                    node.online
+                                                    node.connectedToControl
                                                         ? "secondary"
                                                         : "outline"
                                                 }
                                             >
-                                                {node.online ? (
+                                                {node.connectedToControl ? (
                                                     <Wifi className="size-3 text-emerald-500"/>
                                                 ) : (
                                                     <WifiOff className="size-3"/>
                                                 )}
-                                                {node.online ? "Online" : "Offline"}
+                                                {node.connectedToControl ? "Online" : "Offline"}
                                             </Badge>
                                         </TableCell>
 
                                         <TableCell>
                                             <span className="inline-flex items-center gap-1.5 text-muted-foreground">
                                                 <Clock3 className="size-3.5"/>
-                                                {formatDate(node.createdAt)}
+                                                {formatDate(node.created)}
                                             </span>
                                         </TableCell>
                                     </TableRow>

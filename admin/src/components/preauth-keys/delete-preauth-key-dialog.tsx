@@ -3,9 +3,9 @@
 import {useState} from "react";
 import {Loader2, Trash2} from "lucide-react";
 
-import {PreAuthKeySchema} from "@headdeck/shared";
+import {AuthKeyModel} from "@headdeck/shared";
 
-import {deletePreAuthKeyAction} from "@/app/(dashboard)/preauth-keys/actions";
+import {deletePreAuthKeyAction, revokePreAuthKeyAction} from "@/app/(dashboard)/preauth-keys/actions";
 
 import {Button} from "@/components/ui/button";
 import {
@@ -20,7 +20,7 @@ import {Input} from "@/components/ui/input";
 import {Label} from "@/components/ui/label";
 
 type Props = {
-    keyData: PreAuthKeySchema.PreAuthKey;
+    keyData: AuthKeyModel.ManagedAuthKey;
     onSuccess: (deletedKeyId: string) => void;
 };
 
@@ -53,8 +53,9 @@ export default function DeletePreAuthKeyDialog({
         setError(null);
 
         try {
-            const result = await deletePreAuthKeyAction({
+            const result = await (keyData.apiGeneration === "native" ? revokePreAuthKeyAction : deletePreAuthKeyAction)({
                 id: keyData.id,
+                apiGeneration: keyData.apiGeneration,
             });
 
             if (!result.success) {
@@ -83,7 +84,7 @@ export default function DeletePreAuthKeyDialog({
                 onClick={() => handleOpenChange(true)}
             >
                 <Trash2 className="size-4"/>
-                Delete Key
+                {keyData.apiGeneration === "native" ? "Revoke Key" : "Delete Key"}
             </Button>
 
             <Dialog
@@ -93,7 +94,7 @@ export default function DeletePreAuthKeyDialog({
                 <DialogContent className="sm:max-w-md">
                     <DialogHeader>
                         <DialogTitle>
-                            Delete Pre-auth Key?
+                            {keyData.apiGeneration === "native" ? "Revoke Pre-auth Key?" : "Delete Pre-auth Key?"}
                         </DialogTitle>
 
                         <DialogDescription>
@@ -109,12 +110,12 @@ export default function DeletePreAuthKeyDialog({
                             </p>
 
                             <p className="mt-1 break-all font-mono text-sm">
-                                {keyData.key}
+                                {keyData.prefix ?? "Not available"}
                             </p>
                         </div>
 
                         <p className="text-sm text-muted-foreground">
-                            Deleted keys can no longer be used for node
+                            Invalidated keys can no longer be used for node
                             registration. Existing registered nodes
                             will not be removed.
                         </p>
@@ -166,7 +167,7 @@ export default function DeletePreAuthKeyDialog({
                                 <Trash2 className="size-4"/>
                             )}
 
-                            {loading ? "Deleting..." : "Delete Key"}
+                            {loading ? "Deleting..." : (keyData.apiGeneration === "native" ? "Revoke Key" : "Delete Key")}
                         </Button>
                     </DialogFooter>
                 </DialogContent>
